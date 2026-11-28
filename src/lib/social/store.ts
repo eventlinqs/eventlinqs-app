@@ -881,6 +881,82 @@ async function timingOfPiece(db: Db, pieceId: string, preferredAt: Date | null, 
 }
 
 /**
+ * A HELD POST NEVER SITS SILENTLY (the PM's 22:55 of 28 November 2026, point 4). A held schedule was never read again (the
+ * expiry below reads scheduled rows only), so the four held of 28 November stayed held after their 19:30 expiry. Now each
+ * run ends every held schedule whose slot has passed: its latest useful time, else its expiry, else the end of its own
+ * Melbourne day (law 42's slotFromEarlierDay). It becomes expired with its reason kept, so the daily state and the 21:00
+ * check name it as not published, and each piece ended is handed to the safe path (offerSafePath). Nothing is published.
+ */
+export function heldSlotPassed(row: { readonly go_at: string; readonly latest_at: string | null; readonly expires_at: string | null }, now: Date): boolean {
+  const end = row.latest_at ?? row.expires_at
+  if (end) return Date.parse(end) <= now.getTime()
+  return slotFromEarlierDay(row.go_at, now, SOCIAL_SLOT_ZONE)
+}
+
+export async function expireHeldPastSlot(db: Db, now: Date): Promise<{ readonly ended: { pieceId: string; reason: string }[]; readonly lines: string[] }> {
+  const { data, error } = await db.from('social_piece_schedules').select('id, piece_id, go_at, latest_at, expires_at, held_reason').eq('state', 'held').order('go_at').limit(200)
+  if (error) throw new Error(`the held schedules could not be read: ${error.message}`)
+  const ended: { pieceId: string; reason: string }[] = []
+  const lines: string[] = []
+  const when = new Intl.DateTimeFormat('en-AU', { timeZone: SOCIAL_SLOT_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  for (const r of (data ?? []) as { id: string; piece_id: string; go_at: string; latest_at: string | null; expires_at: string | null; held_reason: string | null }[]) {
+    if (!heldSlotPassed(r, now)) continue
+    const reason = r.held_reason ?? 'no reason was kept'
+    const at = r.latest_at ?? r.expires_at ?? r.go_at
+    const { error: uerr } = await db.from('social_piece_schedules').update({ state: 'expired', held_reason: `Expired while held, its slot passed at ${when.format(new Date(at))}: ${reason}`.slice(0, 500) }).eq('id', r.id).eq('state', 'held')
+    if (uerr) {
+      lines.push(`${r.id}: not expired (${uerr.message})`)
+      continue
+    }
+    lines.push(`${r.piece_id} (${r.id}): expired while held, its slot passed`)
+    if (!ended.some((e) => e.pieceId === r.piece_id)) ended.push({ pieceId: r.piece_id, reason })
+  }
+  return { ended, lines }
+}
+
+/**
+ * THE SAFE PATH FOR A POST THAT ENDED UNPUBLISHED (the PM's 22:55 of 28 November 2026, point 4): a studio piece goes back
+ * to the studio with its reason, on its own studio_pieces row (held_reason and held_at, the studio's reason channel,
+ * migration 20261127170001); an engine-drawn piece is drawn again for its day by the week's plan (drawAgainNow), as its next
+ * version, unapproved. Nothing expired, held or incorrect is ever published by this: a new version waits for its approval.
+ */
+export async function offerSafePath(db: Db, now: Date, ended: readonly { readonly pieceId: string; readonly reason: string }[]): Promise<{ readonly lines: string[] }> {
+  const lines: string[] = []
+  const reasons = new Map<string, string>()
+  for (const e of ended) if (!reasons.has(e.pieceId)) reasons.set(e.pieceId, e.reason)
+  if (reasons.size === 0) return { lines }
+  const { data, error } = await db.from('social_pieces').select('id, kind').in('id', [...reasons.keys()])
+  if (error) throw new Error(`the ended pieces could not be read: ${error.message}`)
+  const engine = new Set<string>()
+  for (const p of (data ?? []) as { id: string; kind: string }[]) {
+    if (p.kind === 'creative') lines.push(await backToTheStudio(db, p.id, reasons.get(p.id) ?? 'no reason was kept', now))
+    else engine.add(p.id)
+  }
+  if (engine.size === 0) return { lines }
+  const campaign = await readCampaign(db, now)
+  if (campaign === null) {
+    for (const id of engine) lines.push(`${id}: not drawn again, this week has no campaign`)
+    return { lines }
+  }
+  const inWeek = new Set(campaign.pieces.map((p) => p.id))
+  for (const id of engine) if (!inWeek.has(id)) lines.push(`${id}: not drawn again, it is not in this week's campaign`)
+  const out = await drawAgainNow(db, campaign, (p) => engine.has(p.id), now)
+  lines.push(...out.redrawn.map((label) => `${label}: drawn again for its day, unapproved`), ...out.kept)
+  return { lines }
+}
+
+/** A studio piece's reason, written back on its studio row (its intake record names it: brief_id). One line, said. */
+async function backToTheStudio(db: Db, pieceId: string, reason: string, now: Date): Promise<string> {
+  const { data: intake, error } = await db.from('creative_intake').select('brief_id').eq('piece_id', pieceId).maybeSingle()
+  if (error) return `${pieceId}: its intake record could not be read (${error.message}); not sent back to the studio`
+  if (!intake) return `${pieceId}: no intake record; not sent back to the studio`
+  const briefId = (intake as { brief_id: string }).brief_id
+  const { error: uerr } = await db.from('studio_pieces').update({ held_reason: `Back from publishing: ${reason}`.slice(0, 1000), held_at: now.toISOString() }).eq('id', briefId)
+  if (uerr) return `${pieceId}: not sent back to the studio (${uerr.message})`
+  return `${pieceId}: back to the studio (studio piece ${briefId}) with its reason`
+}
+
+/**
  * EXPIRY AT ONCE (Lawal's 19:13, sections 4 and 5; the PM's 19:13, item 4): every run (every ten minutes) reads each
  * scheduled piece's timing now, due or not, and expires those whose event was cancelled, postponed or finished, sold out
  * or closed its registration, or whose latest acceptable time has passed, each with its reason. A failed read leaves the
@@ -2210,12 +2286,21 @@ export async function redrawOlderLook(db: Db, now: Date): Promise<Redrawn> {
   const campaign = await readCampaign(db, now)
   if (campaign === null) return { redrawn: [], kept: [] }
   if (!campaign.pieces.some(isOlderLookDraft)) return { redrawn: [], kept: [] }
+  return drawAgainNow(db, campaign, isOlderLookDraft, now)
+}
+
+/**
+ * THE WEEK'S PLAN DRAWS AGAIN THE PIECES `due` NAMES (redrawOlderLook's own drawing, shared with the safe path of the
+ * PM's 22:55 of 28 November 2026, point 4): each is planned as the planner would plan it now, a lifecycle piece for its own
+ * moment, and written as its next version by the sweep, unapproved; never one the photo register would refuse.
+ */
+async function drawAgainNow(db: Db, campaign: NonNullable<Awaited<ReturnType<typeof readCampaign>>>, due: (p: RedrawCandidate) => boolean, now: Date): Promise<Redrawn> {
   const { pieces: weekFresh } = await planNow(db, campaign.campaignId, campaign.weekStart, now)
   // LAW 37 LIFECYCLE DRAFTS (the 06:40 run of 21 November 2026: AMCF's two pieces of 05:10, stale and printing 'Fri 20' on
   // a Saturday, were matched against the week's plan, which holds no lifecycle moment, so they were kept and refused):
   // each stale lifecycle draft is planned again for its own moment, the planner reading the history as if it were not
   // yet drawn, so the moment is due and its photograph its own. A failed read draws none and is said.
-  const lifecycleDue = campaign.pieces.filter((p) => isOlderLookDraft(p) && (p.momentKey ?? null) !== null)
+  const lifecycleDue = campaign.pieces.filter((p) => due(p) && (p.momentKey ?? null) !== null)
   let lifecycleFresh: PiecePlan[] = []
   const lifecycleNotes: string[] = []
   if (LIFECYCLE_ON && lifecycleDue.length > 0) {
@@ -2227,7 +2312,7 @@ export async function redrawOlderLook(db: Db, now: Date): Promise<Redrawn> {
     }
   }
   const fresh = [...weekFresh, ...lifecycleFresh]
-  const { redraw, kept: keptPlans } = olderLookRedraws(campaign.pieces, fresh)
+  const { redraw, kept: keptPlans } = olderLookRedraws(campaign.pieces, fresh, due)
   const kept = [...keptPlans, ...lifecycleNotes]
   const redrawn: string[] = []
   const notKept = [...kept]
@@ -2291,10 +2376,12 @@ export function isOlderLookDraft(p: RedrawCandidate): boolean {
 export function olderLookRedraws(
   pieces: readonly RedrawCandidate[],
   fresh: readonly PiecePlan[],
+  /** Which pieces are drawn again: the older look drafts, or (the safe path) the pieces whose schedule ended unpublished. */
+  due: (p: RedrawCandidate) => boolean = isOlderLookDraft,
 ): { readonly redraw: readonly { id: string; label: string; version: number; message: string | null; plan: PiecePlan }[]; readonly kept: readonly string[] } {
   const redraw: { id: string; label: string; version: number; message: string | null; plan: PiecePlan }[] = []
   const kept: string[] = []
-  for (const p of pieces.filter(isOlderLookDraft)) {
+  for (const p of pieces.filter(due)) {
     const label = `${p.kind} ${p.city}${p.partnerName ? ` ${p.partnerName}` : ''}`
     const f = fresh.find((x) => x.kind === p.kind && x.city === p.city && (x.partnerName ?? null) === (p.partnerName ?? null) && (x.posterDay ?? null) === (p.posterDay ?? null) && (x.momentKey ?? null) === (p.momentKey ?? null))
     if (!f) {
@@ -3095,6 +3182,8 @@ export type Published = {
   readonly waiting: readonly string[]
   /** Each safe correction made to a caption before it posted, as it was made (venue-identity.ts correctPlaceLines). */
   readonly corrected?: readonly string[]
+  /** The pieces withdrawn this run for a day already over, each with its reason, for the safe path (offerSafePath). */
+  readonly withdrawn?: readonly { readonly pieceId: string; readonly reason: string }[]
 }
 
 /**
@@ -3264,6 +3353,7 @@ export async function publishDuePieces(db: Db, now: Date, opts: { readonly siteO
   const wouldPublish: string[] = []
   const waiting: string[] = []
   const corrected: string[] = []
+  const withdrawn: { pieceId: string; reason: string }[] = []
   const expire = async (id: string, reason: string) => {
     await db.from('social_piece_schedules').update({ state: 'expired', held_reason: reason.slice(0, 500) }).eq('id', id).eq('state', 'scheduled')
     held.push(`${id}: ${reason}`)
@@ -3374,8 +3464,10 @@ export async function publishDuePieces(db: Db, now: Date, opts: { readonly siteO
       // A DAY ALREADY OVER NEVER COMES TRUE AGAIN (the PM's 22:50 of 28 November 2026, fix (b)): a piece printing one is
       // withdrawn with its reason, never left held for a person and never published stale. A finished studio file has no
       // engine drawing to become, and a held schedule is never read again (expireLapsedSchedules reads scheduled rows).
-      if (issues.some(printsADayOver)) await expire(id, `Withdrawn, never published: ${issues.join(' ')}`)
-      else await hold(id, `Not published: ${issues.join(' ')}`)
+      if (issues.some(printsADayOver)) {
+        await expire(id, `Withdrawn, never published: ${issues.join(' ')}`)
+        withdrawn.push({ pieceId, reason: issues.join(' ') })
+      } else await hold(id, `Not published: ${issues.join(' ')}`)
       continue
     }
     if (opts.publisher === null) {
@@ -3435,7 +3527,7 @@ export async function publishDuePieces(db: Db, now: Date, opts: { readonly siteO
       await hold(id, `Not published: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  return { switchOn, due: (rows ?? []).length, published, held, wouldPublish, waiting, corrected }
+  return { switchOn, due: (rows ?? []).length, published, held, wouldPublish, waiting, corrected, withdrawn }
 }
 
 /**
