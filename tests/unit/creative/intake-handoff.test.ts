@@ -340,7 +340,7 @@ describe('a piece that prints a day already over', () => {
     const fb = w.tables.social_piece_schedules.find((s) => s.platform === 'facebook')
     expect(publisher).not.toHaveBeenCalled()
     expect(fb?.state).toBe('expired')
-    expect(String(fb?.held_reason)).toMatch(/^Withdrawn, never published: .*It prints "Fri 20", a day already over/)
+    expect(String(fb?.held_reason)).toMatch(/^Withdrawn, never published: .*It prints "20 Nov", a day already over/)
   })
 })
 
