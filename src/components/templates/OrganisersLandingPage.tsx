@@ -180,6 +180,15 @@ function OutcomesBand() {
         <h2 className="font-display text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
           Five ways EventLinqs works for your event.
         </h2>
+        {/* The founding organiser offer, automated (Lawal, 30 November 2026, 13:01, point 3; the PM's 13:10 item 6): the
+            five outcomes below, at the existing fees, eligibility for our channels and never a guarantee. Each channel
+            named is fed from published events today: the city guides (law 16), the newsletters (digest_sends) and the
+            social posts. */}
+        <p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
+          Publish free, sell with EventLinqs ticketing at the fees on this page, and keep control of your event and your
+          attendees. Every published event is eligible for our city guides, newsletters and social posts; we never
+          guarantee reach, sales or attendance.
+        </p>
       </div>
       <Reveal stagger as="ul" className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-5 lg:gap-6">
         {OFFER_OUTCOMES.map((o) => {
