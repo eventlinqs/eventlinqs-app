@@ -340,7 +340,52 @@ describe('a piece that prints a day already over', () => {
     const fb = w.tables.social_piece_schedules.find((s) => s.platform === 'facebook')
     expect(publisher).not.toHaveBeenCalled()
     expect(fb?.state).toBe('expired')
-    expect(String(fb?.held_reason)).toMatch(/^Withdrawn, never published: .*It prints "Fri 20", a day already over/)
+    expect(String(fb?.held_reason)).toMatch(/^Withdrawn, never published: .*It prints "20 Nov", a day already over/)
+  })
+})
+
+/*
+ * A HELD POST NEVER SITS SILENTLY (the PM's 22:55 of 28 November 2026, point 4): a held schedule ends when its slot passes,
+ * expired with its reason kept, and a studio piece goes back to the studio with that reason, on its own studio_pieces row
+ * (held_reason and held_at, the studio's reason channel, migration 20261127170001). The four held of 28 November stayed
+ * held after 19:30, their expiry, because nothing read a held row again. Red on main: neither function existed.
+ */
+describe('a held schedule whose slot has passed', () => {
+  async function heldWorld() {
+    const store = await import('@/lib/social/store')
+    const w = world()
+    const out = await store.receiveIntake(w.db, input({ destinations: ['facebook'] }), { now: RECEIVED, siteOrigin: ORIGIN, fetcher })
+    if (out.state !== 'handed_off' || !out.pieceId) throw new Error(`not handed off: ${JSON.stringify(out)}`)
+    w.tables.studio_pieces = [{ id: input().briefId, piece_key: 'mel-weekend-2026-11-24', held_reason: null, held_at: null, moved_at: RECEIVED.toISOString() }]
+    w.tables.social_piece_schedules.push(
+      { id: '5c000000-0000-4000-8000-000000000011', piece_id: out.pieceId, approval_id: 'a1', platform: 'facebook', go_at: '2026-11-24T06:30:00.000Z', latest_at: '2026-11-24T08:00:00.000Z', expires_at: '2026-11-24T08:30:00.000Z', state: 'held', held_reason: 'Not published: its page does not list it.' },
+      { id: '5c000000-0000-4000-8000-000000000012', piece_id: out.pieceId, approval_id: 'a2', platform: 'facebook', go_at: '2026-11-24T09:00:00.000Z', latest_at: '2026-11-24T12:00:00.000Z', expires_at: null, state: 'held', held_reason: 'Not published: a read failed.' },
+      { id: '5c000000-0000-4000-8000-000000000013', piece_id: out.pieceId, approval_id: 'a3', platform: 'facebook', go_at: '2026-11-24T06:00:00.000Z', latest_at: '2026-11-24T07:00:00.000Z', expires_at: null, state: 'scheduled', held_reason: null },
+    )
+    return { ...w, store, pieceId: out.pieceId }
+  }
+  const NOW = new Date('2026-11-24T10:00:00.000Z') // Tue 24 Nov, 21:00 in Melbourne
+
+  it('is expired with its reason kept; one still in its slot stays held; a scheduled one is not this sweep', async () => {
+    const { tables, db, store, pieceId } = await heldWorld()
+    const out = await store.expireHeldPastSlot(db, NOW)
+    const s = (id: string) => tables.social_piece_schedules.find((r) => r.id === id)
+    expect(s('5c000000-0000-4000-8000-000000000011')?.state).toBe('expired')
+    expect(String(s('5c000000-0000-4000-8000-000000000011')?.held_reason)).toMatch(/^Expired while held, its slot passed at .*: Not published: its page does not list it\.$/)
+    expect(s('5c000000-0000-4000-8000-000000000012')?.state).toBe('held')
+    expect(s('5c000000-0000-4000-8000-000000000013')?.state).toBe('scheduled')
+    expect(out.ended).toEqual([{ pieceId, reason: 'Not published: its page does not list it.' }])
+  })
+
+  it('sends a studio piece back to the studio with its reason, never publishing it', async () => {
+    const { tables, db, store } = await heldWorld()
+    const ended = await store.expireHeldPastSlot(db, NOW)
+    const out = await store.offerSafePath(db, NOW, ended.ended)
+    const studio = tables.studio_pieces[0]
+    expect(String(studio.held_reason)).toBe('Back from publishing: Not published: its page does not list it.')
+    expect(studio.held_at).toBe(NOW.toISOString())
+    expect(out.lines.join('\n')).toContain('back to the studio')
+    expect(tables.social_piece_schedules.filter((r) => r.state === 'published')).toEqual([])
   })
 })
 

@@ -261,8 +261,10 @@ export function pastDaysPrinted(texts: readonly string[], now: Date, zone = 'Aus
   }
   for (const text of texts) {
     // A weekday followed by a clock time ('SAT 7.30pm', 'Sun 7:30', 'Sun 8 pm') prints a time, never the 7th or the 8th
-    // (the PM's 22:50 of 28 November 2026, fix (b): the studio's 'SAT 7.30pm' on Sat 28 Nov was read as Sat 7 Nov).
-    for (const m of text.matchAll(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?\s+(\d{1,2})\b(?![.:]\d|\s*[ap]\.?m\b)/gi)) {
+    // (the PM's 22:50 of 28 November 2026, fix (b): the studio's 'SAT 7.30pm' on Sat 28 Nov was read as Sat 7 Nov). A
+    // weekday and a day followed by a month ('Sat 7 Dec', 'Saturday 5 December') or a slash ('Sat 28/11') is that date,
+    // judged by the month and slash readers below, never as a day of this month or the last (the PM's 22:55, point 2).
+    for (const m of text.matchAll(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?\s+(\d{1,2})\b(?![.:]\d|\/\d|\s*[ap]\.?m\b|\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)/gi)) {
       const wd = WEEKDAYS.indexOf(m[1].slice(0, 3).toLowerCase())
       const d = Number(m[2])
       for (const back of [0, 1]) {
@@ -278,6 +280,20 @@ export function pastDaysPrinted(texts: readonly string[], now: Date, zone = 'Aus
       // The nearest year to today: a month more than six back is next year's.
       const year = month < today.m - 1 - 6 ? today.y + 1 : today.y
       if (Date.UTC(year, month, Number(m[1])) < todayKey) say(m[0])
+    }
+    // The Australian day and month, '28/11' or '27/11/2026' (the PM's 22:55 of 28 November 2026, point 2). Read only where
+    // it can only be a date: a weekday names it ('Tue 1/12'), it carries a year, or its day is over 12 ('28/11'); so a
+    // fraction or a rating ('1/2 price', '4/5') is never a date, nor 'open 24/7'. A day that is not on the calendar is none.
+    for (const m of text.matchAll(/\b(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b(?![/\d])/gi)) {
+      const d = Number(m[2])
+      const month = Number(m[3]) - 1
+      const named = Boolean(m[1]) || Boolean(m[4])
+      if (!named && (d <= 12 || (d === 24 && month === 6))) continue
+      if (month < 0 || month > 11) continue
+      const year = m[4] ? (m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4])) : month < today.m - 1 - 6 ? today.y + 1 : today.y
+      const at = Date.UTC(year, month, d)
+      if (new Date(at).getUTCDate() !== d) continue
+      if (at < todayKey) say(m[0].replace(/^[A-Za-z]+\.?\s+/, ''))
     }
   }
   return out

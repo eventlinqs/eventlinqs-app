@@ -17,7 +17,8 @@ describe('a day already over, and a time on the day it posts', () => {
   })
 
   it('still says a day already over', () => {
-    expect(pastDaysPrinted(['📅 Fri 20 Nov, 7pm'], SATURDAY_0715)).toEqual(['[night] It prints "Fri 20", a day already over; draw it again for the day it posts.', '[night] It prints "20 Nov", a day already over; draw it again for the day it posts.'])
+    // A weekday, a day and a month is judged by its month once (the PM's 22:55, point 2): one reason, the date it prints.
+    expect(pastDaysPrinted(['📅 Fri 20 Nov, 7pm'], SATURDAY_0715)).toEqual(['[night] It prints "20 Nov", a day already over; draw it again for the day it posts.'])
     expect(pastDaysPrinted(['Sat 7 Nov'], SATURDAY_0715)).not.toEqual([])
     expect(pastDaysPrinted(['Fri 20. Then home.'], SATURDAY_0715)).not.toEqual([])
     expect(pastDaysPrinted(['Sat 28 and Sun 29 Nov, 9am to 4pm'], SATURDAY_0715)).toEqual([])

@@ -55,6 +55,21 @@ const row = (over: { id: string; kind: string; state?: 'drafted' | 'approved' | 
   revision: { slides: over.slides ?? OLDER, version: 1, message: null },
 })
 
+/*
+ * AN ENGINE PIECE WHOSE SCHEDULE ENDED UNPUBLISHED IS DRAWN AGAIN FOR ITS DAY (the PM's 22:55 of 28 November 2026, point
+ * 4): the same matching takes it whatever its state when asked (an approved piece whose slot passed while held), at the
+ * next version, unapproved; with no predicate it still takes older look drafts only. Red on main: an approved piece was
+ * never a candidate.
+ */
+describe('drawn again for its day after its schedule ended', () => {
+  it('an approved piece is drawn again when the sweep is asked for it, and only then', () => {
+    const approved = row({ id: 'h', kind: 'week_ahead', state: 'approved', slides: [{ t: 'held' }] as unknown as Slide[] })
+    expect(olderLookRedraws([approved], fresh).redraw).toEqual([])
+    const { redraw } = olderLookRedraws([approved], fresh, (p) => p.id === 'h')
+    expect(redraw.map((r) => [r.id, r.version])).toEqual([['h', 2]])
+  })
+})
+
 describe('the week drawn again in the locked look', () => {
   it('the older look is what the lock refuses', () => {
     expect(lockRefusal(OLDER)).toMatch(/older planner look/)

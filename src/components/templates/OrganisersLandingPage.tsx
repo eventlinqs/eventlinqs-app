@@ -95,7 +95,8 @@ interface FeatureBand {
 // src/lib/organisers/reach-words.ts, chosen by the broadcast flags (the CONTROLLER's 02:20 of 6 November 2026).
 const DISCOVERY_BAND_FRAME: Omit<FeatureBand, 'body' | 'points'> = {
   eyebrow: 'Built-in discovery',
-  title: 'We bring the audience, not just the checkout.',
+  // Lawal's 13:01 of 30 November 2026, point 3: no guarantee of reach, so the title offers a place, not an audience.
+  title: 'Another place for people to find your event.',
   image: ORGANISER_BANDS.discovery,
 }
 
@@ -179,6 +180,15 @@ function OutcomesBand() {
         <h2 className="font-display text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
           Five ways EventLinqs works for your event.
         </h2>
+        {/* The founding organiser offer, automated (Lawal, 30 November 2026, 13:01, point 3; the PM's 13:10 item 6): the
+            five outcomes below, at the existing fees, eligibility for our channels and never a guarantee. Each channel
+            named is fed from published events today: the city guides (law 16), the newsletters (digest_sends) and the
+            social posts. */}
+        <p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
+          Publish free, sell with EventLinqs ticketing at the fees on this page, and keep control of your event and your
+          attendees. Every published event is eligible for our city guides, newsletters and social posts; we never
+          guarantee reach, sales or attendance.
+        </p>
       </div>
       <Reveal stagger as="ul" className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-5 lg:gap-6">
         {OFFER_OUTCOMES.map((o) => {
@@ -623,11 +633,15 @@ export async function OrganisersLandingPage({ broadcastsOn = false }: { broadcas
                 <span className="font-normal text-white/85"> Paid tickets {fee.label} each.</span>
               </p>
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+                {/* The two paths, said plainly (the PM's 13:10 item 4 on Lawal's 13:01): sell with EventLinqs ticketing, or
+                    list an event already sold elsewhere. Listing goes through the door, /start, which offers both and
+                    keeps the source (Lawal's one door of 8 November 2026, tests/component/one-door.test.tsx). Pricing
+                    stays in the fee line above and its own band below. */}
                 <Button variant="primary" size="lg" href={withSignupSource(ORGANISER_SIGNUP_PATH)}>
-                  Build your event free
+                  Create an event and sell tickets
                 </Button>
-                <Button variant="secondary" size="lg" onSurface="dark" href="/pricing">
-                  View pricing
+                <Button variant="secondary" size="lg" onSurface="dark" href={withSignupSource('/start')}>
+                  List your event
                 </Button>
               </div>
             </div>

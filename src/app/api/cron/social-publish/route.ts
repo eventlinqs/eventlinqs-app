@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { recordAnonAuditEvent } from '@/lib/admin/audit'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, runAskedDryRuns } from '@/lib/social/store'
+import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, expireHeldPastSlot, offerSafePath, runAskedDryRuns } from '@/lib/social/store'
 import { founderAccount } from '@/lib/outreach/twenty-drafts'
 import { socialAnalyticsFromEnv, socialPostReaderFromEnv, socialPublishedSearchFromEnv, socialPublisherFromEnv } from '@/lib/social/meta-wiring'
 import { reconcileHeld } from '@/lib/social/reconcile'
@@ -318,6 +318,16 @@ export async function GET(request: NextRequest) {
     } catch (error) {
       console.error('[cron/social-publish] the expiry sweep could not run:', error instanceof Error ? error.message : error)
     }
+    // A HELD POST NEVER SITS SILENTLY (the PM's 22:55 of 28 November 2026, point 4): every held schedule whose slot has
+    // passed is expired with its reason kept, and its piece goes to the safe path after publishing below. Its own guard.
+    let endedHeld: { pieceId: string; reason: string }[] = []
+    try {
+      const held = await expireHeldPastSlot(db, now)
+      endedHeld = held.ended
+      for (const x of held.lines) console.log(`[cron/social-publish] held: ${x}`)
+    } catch (error) {
+      console.error('[cron/social-publish] the held sweep could not run:', error instanceof Error ? error.message : error)
+    }
     // A SCHEDULING FAULT NEVER STOPS PUBLISHING (the inventory of 19:3x, rule 49: a throw here ended the whole run with
     // nothing published; Lawal's 15:13: no single failure disables an entire business operation). It is said and held.
     let scheduled: Awaited<ReturnType<typeof scheduleApprovedPieces>>
@@ -329,6 +339,14 @@ export async function GET(request: NextRequest) {
       scheduled = { scheduled: [], held: [`scheduling could not run: ${why}`], floor: [] }
     }
     const published = await publishDuePieces(db, now, { siteOrigin: getSiteUrl(), publisher: socialPublisherFromEnv(db, now), reader: socialPostReaderFromEnv() })
+    // THE SAFE PATH (point 4): each piece whose schedule ended unpublished this run, held past its slot or withdrawn for a
+    // day already over, goes back to the studio with its reason or is drawn again for its day, unapproved. Its own guard.
+    try {
+      const safe = await offerSafePath(db, now, [...endedHeld, ...(published.withdrawn ?? [])])
+      for (const x of safe.lines) console.log(`[cron/social-publish] safe path: ${x}`)
+    } catch (error) {
+      console.error('[cron/social-publish] the safe path could not run:', error instanceof Error ? error.message : error)
+    }
     for (const w of published.waiting) console.log(`[cron/social-publish] waiting: ${w}`)
     // A SAFE CORRECTION IS RECORDED (Lawal's correction, 19:04 of 22 November 2026, section 1): each place line given its
     // night's own venue before posting, in the log and the audit trail.
