@@ -3,8 +3,9 @@
  *
  * Every outward action EventLinqs takes in its own name (an email, an outreach follow up, a social post, the weekly
  * What's On) is one row of the action ledger, ops_actions, with the eight states the directive names. Lawal approves
- * the exact content, audience, channel and time once; production's own cron (/api/cron/ops-actions, every 5 minutes)
- * executes it at that time through the provider, and records the provider's own confirmation. A Claude session, the
+ * the exact content, audience, channel and time once; production's own every minute cron (the ledger's tick rides
+ * /api/cron/platform-notify, ./run.ts) executes it at its time through the provider, and records the provider's own
+ * confirmation. A Claude session, the
  * desktop app and the laptop are never in the path. These are the shapes; ./core.ts holds the decisions.
  */
 

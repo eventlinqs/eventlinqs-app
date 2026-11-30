@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   dispatchCalls: 0,
   digestCalls: 0,
   dispatchThrows: null as string | null,
+  order: [] as string[],
 }))
 
 vi.mock('@/lib/cron/auth', () => ({
@@ -29,12 +30,22 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/notifications/platform-send', () => ({
   dispatchPendingPlatformNotifications: vi.fn(async () => {
     h.dispatchCalls += 1
+    h.order.push('dispatch')
     if (h.dispatchThrows) throw new Error(h.dispatchThrows)
     return { considered: 3, sent: 2, held: 1, escalated: 0, failed: 0, retried: 0 }
   }),
   sendHeldDigest: vi.fn(async () => {
     h.digestCalls += 1
+    h.order.push('digest')
     return { held: 1, sent: 1, escalated: 0, failed: 0 }
+  }),
+}))
+
+// The action ledger rides this run (WINDOW 5A, 30 November 2026; the PM's 21:56: no new cron, no new cost).
+vi.mock('@/lib/ops/actions/run', () => ({
+  runOpsActionsTick: vi.fn(async (db: unknown) => {
+    h.order.push(`tick:${(db as { marker?: string }).marker}`)
+    return { ok: true, paused: true }
   }),
 }))
 
@@ -49,6 +60,7 @@ beforeEach(() => {
   h.dispatchCalls = 0
   h.digestCalls = 0
   h.dispatchThrows = null
+  h.order = []
 })
 
 describe('the owner notification worker', () => {
@@ -58,6 +70,25 @@ describe('the owner notification worker', () => {
     expect(res.status).toBe(401)
     expect(h.dispatchCalls).toBe(0)
     expect(h.digestCalls).toBe(0)
+    expect(h.order).toEqual([])
+  })
+
+  it('carries the action ledger: one tick after the notifications, with the same client, its answer in the response', async () => {
+    const res = await GET(request())
+    expect(res.status).toBe(200)
+    expect(h.order).toEqual(['dispatch', 'digest', 'tick:admin-client'])
+    const body = await res.json()
+    expect(body.actions).toEqual({ ok: true, paused: true })
+  })
+
+  it('still runs the ledger when the notifications fail, and still reports their failure', async () => {
+    h.dispatchThrows = 'platform_notifications read failed: connection reset'
+    const res = await GET(request())
+    expect(res.status).toBe(500)
+    expect(h.order).toEqual(['dispatch', 'tick:admin-client'])
+    const body = await res.json()
+    expect(body.ok).toBe(false)
+    expect(body.actions).toEqual({ ok: true, paused: true })
   })
 
   it('dispatches, then clears the overflow it just created, in that order', async () => {

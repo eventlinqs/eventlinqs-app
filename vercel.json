@@ -145,10 +145,6 @@
     {
       "path": "/api/cron/social-publish",
       "schedule": "*/10 * * * *"
-    },
-    {
-      "path": "/api/cron/ops-actions",
-      "schedule": "*/5 * * * *"
     }
   ]
 }

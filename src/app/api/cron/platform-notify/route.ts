@@ -6,6 +6,7 @@ import {
   dispatchPendingPlatformNotifications,
   sendHeldDigest,
 } from '@/lib/notifications/platform-send'
+import { runOpsActionsTick } from '@/lib/ops/actions/run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -25,12 +26,20 @@ export const maxDuration = 60
  *
  * The digest runs AFTER the dispatcher in the same tick, so a run that pushes
  * orders past the daily ceiling also clears the overflow it just created.
+ *
+ * THE ACTION LEDGER RIDES THIS RUN (WINDOW 5A, 30 November 2026; the PM's
+ * 21:56: no new cron, no new cost). After the owner's notifications, one tick
+ * of src/lib/ops/actions/run.ts executes approved actions that are due. The
+ * tick never throws and runs whether the notifications passed or failed, so
+ * neither job can stop the other; its own answer rides in this response.
  */
 async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
   const admin = createAdminClient()
+  let body: Record<string, unknown>
+  let status = 200
   try {
     const dispatched = await dispatchPendingPlatformNotifications({ admin })
     const digest = await sendHeldDigest({ admin })
@@ -40,12 +49,15 @@ async function handleGET(request: NextRequest) {
         `failed ${dispatched.failed}; digest held ${digest.held}, sent ${digest.sent}, ` +
         `retried ${digest.retried}, escalated ${digest.escalated}, failed ${digest.failed}`,
     )
-    return NextResponse.json({ ok: true, dispatched, digest })
+    body = { ok: true, dispatched, digest }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[cron/platform-notify] run failed:', message)
-    return NextResponse.json({ ok: false, error: message }, { status: 500 })
+    body = { ok: false, error: message }
+    status = 500
   }
+  const actions = await runOpsActionsTick(admin)
+  return NextResponse.json({ ...body, actions }, { status })
 }
 
 /** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */

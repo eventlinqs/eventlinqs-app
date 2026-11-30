@@ -181,10 +181,17 @@ export function supabaseEligibility(db: Db): Eligibility {
       if (error) throw new Error(`outreach_replies could not be read: ${error.message}`)
       return (data ?? []).length > 0
     },
-    async consented() {
-      // An outreach letter's lawful basis is checked by the contact policy when its touch is queued (Phase 3 brings that
-      // check here); a reply or partner message answers someone who wrote to us.
-      return true
+    async consented(action) {
+      // An outreach letter goes only while the database's own contact policy has no refusal for its contact at the
+      // moment it would go: no lawful basis, a stop, a bounce, a no, a reply, or a historical prospect of the campaign
+      // Lawal closed on 30 November 2026 at 21:49 (outreach_legacy_marks). The same function guards every outreach
+      // touch (outreach_touch_is_lawful), so both paths judge one rule. A reply answers someone who wrote to us; a post
+      // and a notice to ticket holders have no prospect to judge.
+      if (action.kind !== 'outreach_follow_up') return true
+      if (!action.contactId) return false
+      const { data, error } = await db.rpc('outreach_contact_refusal', { p_contact: action.contactId })
+      if (error) throw new Error(`outreach_contact_refusal could not be read: ${error.message}`)
+      return data === null
     },
   }
 }
