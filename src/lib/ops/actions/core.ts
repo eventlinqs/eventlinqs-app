@@ -161,11 +161,55 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
       await refuse(`approved for ${a.approval.channel}, not ${a.channel}`)
       continue
     }
-    if ((await store.currentContentSha256(a)) !== a.approval.contentSha256) {
+    // A fault that may pass, on any read or the submit: retried a bounded number of times, then failed with one alert.
+    const passing = async (e: unknown) => {
+      const attempts = a.attempts + 1
+      const wait = retryDelayMs(attempts)
+      if (wait === null) {
+        await store.finish(a.id, { state: 'failed', attempts, nextAttemptAt: null, reason: `${message(e)}; ${attempts} attempts, no more` }, `failed after ${attempts} attempts`)
+        report.failed.push(a.id)
+        await alerts.raise(a, `${message(e)}; ${attempts} attempts, no more`)
+      } else {
+        const next = new Date(now.getTime() + wait).toISOString()
+        await store.finish(a.id, { state: 'processing', attempts, nextAttemptAt: next, reason: message(e) }, `retry ${attempts + 1} at ${next}: ${message(e)}`)
+        report.retried.push(a.id)
+      }
+    }
+
+    // The provider's own record FIRST: an action it already accepted (its answer lost, or sent before a restart) is
+    // recorded as sent and never sent twice; a sent draft no longer exists to be read below (Test E).
+    const provider = providers[a.channel]
+    let prior = null
+    try {
+      prior = await provider.lookup(a)
+    } catch (e) {
+      if (e instanceof ProviderUnavailable) await passing(e)
+      else await fail(`the provider's record could not be read: ${message(e)}`, true)
+      continue
+    }
+    if (prior) {
+      await store.finish(a.id, { state: 'sent', providerMessageId: prior.providerMessageId, acceptedAt: prior.acceptedAt, reason: null }, `sent: the provider already holds it (${prior.providerMessageId})`)
+      report.sent.push(a.id)
+      continue
+    }
+
+    // Its words and recipients as the provider holds them NOW, against the approval's (Test G). One action's failed
+    // read never stops the run's others.
+    let content: string
+    let audience: string
+    try {
+      content = await store.currentContentSha256(a)
+      audience = await store.currentAudienceSha256(a)
+    } catch (e) {
+      if (e instanceof ProviderUnavailable) await passing(e)
+      else await refuse(`its words could not be read from the provider: ${message(e)}`)
+      continue
+    }
+    if (content !== a.approval.contentSha256) {
       await refuse('its words changed after its approval: approve the new wording')
       continue
     }
-    if ((await store.currentAudienceSha256(a)) !== a.approval.audienceSha256) {
+    if (audience !== a.approval.audienceSha256) {
       await refuse('its recipients changed after its approval: approve the new audience')
       continue
     }
@@ -204,43 +248,15 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
       continue
     }
 
-    // The provider's own record first, so an accepted action whose answer was lost is never sent twice (Test E).
-    const provider = providers[a.channel]
-    let prior = null
-    try {
-      prior = await provider.lookup(a)
-    } catch (e) {
-      prior = null
-      if (!(e instanceof ProviderUnavailable)) {
-        await fail(`the provider's record could not be read: ${message(e)}`, true)
-        continue
-      }
-    }
-    if (prior) {
-      await store.finish(a.id, { state: 'sent', providerMessageId: prior.providerMessageId, acceptedAt: prior.acceptedAt, reason: null }, `sent: the provider already holds it (${prior.providerMessageId})`)
-      report.sent.push(a.id)
-      continue
-    }
-
     try {
       const accepted = await provider.submit(a)
       await store.finish(a.id, { state: 'sent', providerMessageId: accepted.providerMessageId, acceptedAt: accepted.acceptedAt, attempts: a.attempts + 1, reason: null }, `sent: accepted by the provider (${accepted.providerMessageId})`)
       report.sent.push(a.id)
     } catch (e) {
-      const attempts = a.attempts + 1
       if (e instanceof ProviderUnavailable) {
-        const wait = retryDelayMs(attempts)
-        if (wait === null) {
-          await store.finish(a.id, { state: 'failed', attempts, nextAttemptAt: null, reason: `${message(e)}; ${attempts} attempts, no more` }, `failed after ${attempts} attempts`)
-          report.failed.push(a.id)
-          await alerts.raise(a, `${message(e)}; ${attempts} attempts, no more`)
-        } else {
-          const next = new Date(now.getTime() + wait).toISOString()
-          await store.finish(a.id, { state: 'processing', attempts, nextAttemptAt: next, reason: message(e) }, `retry ${attempts + 1} at ${next}: ${message(e)}`)
-          report.retried.push(a.id)
-        }
+        await passing(e)
       } else {
-        await store.finish(a.id, { state: 'failed', attempts, nextAttemptAt: null, reason: message(e) }, `failed: ${message(e)}`)
+        await store.finish(a.id, { state: 'failed', attempts: a.attempts + 1, nextAttemptAt: null, reason: message(e) }, `failed: ${message(e)}`)
         report.failed.push(a.id)
         await alerts.raise(a, message(e))
       }

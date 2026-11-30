@@ -148,6 +148,14 @@ export function unwiredProvider(channel: ActionChannel): ActionProvider {
   }
 }
 
+/** One reader per channel: an action's words and recipients are read by the executor that would send it. */
+export function readersByChannel(byChannel: Readonly<Record<ActionChannel, LiveReaders>>): LiveReaders {
+  return {
+    content: (action) => byChannel[action.channel].content(action),
+    audience: (action) => byChannel[action.channel].audience(action),
+  }
+}
+
 /** Until Phase 3 wires each channel's reader, the live content is unreadable, so nothing clears the approval check. */
 export const UNWIRED_READERS: LiveReaders = {
   async content(action) {
