@@ -274,7 +274,42 @@ export function wordsProblems(body: string, policy: VoicePolicy): string[] {
   return r
 }
 
-export function voiceProblems(msg: VoiceMessage, policy: VoicePolicy): string[] {
+/*
+ * NONMATERIAL CORRECTIONS ARE MADE, NEVER ASKED (Lawal, 12:21 of 30 November 2026, through the PM's 12:22: "I am
+ * explicitly authorizing you to normalize standard signatures and correct harmless formatting inconsistencies
+ * automatically in future approved communications ... This authorization does not extend to changing recipients,
+ * substantive wording, financial commitments, legal terms, or other material elements."). gateway.py
+ * normalise_nonmaterial, the same: only a standard signature line, and only where it differs from the approved form by
+ * its separators (pipe, dash, middle dot, slash, bullet, commas, spaces); a different word is never a separator.
+ */
+const SIG_SEPARATORS = /[\s,|/·•-]+/g
+const sigKey = (line: string): string => line.replace(SIG_SEPARATORS, ' ').trim().toLowerCase()
+
+/** The message with each standard signature line in its approved form, and one note per correction. Pure. */
+export function normaliseNonmaterial(msg: VoiceMessage, policy: VoicePolicy): { readonly msg: VoiceMessage; readonly notes: readonly string[] } {
+  const body = msg.body ?? ''
+  if (!CATEGORIES.includes(msg.category) || !body) return { msg, notes: [] }
+  const want = msg.category === 'first_contact' ? policy.firstSignature : policy.replySignature
+  const L = linesOf(ownPart(toText(body)))
+  const k = L.indexOf('Kind regards,')
+  let start = body.indexOf('Kind regards,')
+  if (k === -1 || start === -1) return { msg, notes: [] }
+  let out = body
+  const notes: string[] = []
+  L.slice(k + 1, k + 1 + want.length).forEach((found, i) => {
+    const standard = want[i]
+    if (found === standard || sigKey(found) !== sigKey(standard)) return
+    const at = out.indexOf(found, start)
+    if (at === -1) return
+    out = out.slice(0, at) + standard + out.slice(at + found.length)
+    start = at + standard.length
+    notes.push(`signature line normalised: ${JSON.stringify(found)} to ${JSON.stringify(standard)} (Lawal, 12:21 of 30 November 2026)`)
+  })
+  return notes.length === 0 ? { msg, notes } : { msg: { ...msg, body: out }, notes }
+}
+
+export function voiceProblems(input: VoiceMessage, policy: VoicePolicy): string[] {
+  const msg = normaliseNonmaterial(input, policy).msg
   const r: string[] = []
   const cat = msg.category
   if (!CATEGORIES.includes(cat)) return [`unknown category ${String(cat)}`]
@@ -425,9 +460,13 @@ function standardProblems(msg: VoiceMessage, std: VoiceStandard, bodyBefore: str
   return r
 }
 
-/** gateway.py chash: the exact content an approval is for. */
-export function voiceContentHash(msg: VoiceMessage): string {
-  const keep = { body: msg.body, category: msg.category, channel: msg.channel, from: msg.from ?? null, greeting_name: msg.greetingName ?? null, subject: msg.subject ?? null, thread_ref: msg.threadRef ?? null, to: [...(msg.to ?? [])] }
+/**
+ * gateway.py chash: the exact content an approval is for, after its nonmaterial corrections (gateway.py run, the same),
+ * so an approval of the words as written clears the corrected draft and nothing else.
+ */
+export function voiceContentHash(input: VoiceMessage, policy: VoicePolicy = readVoicePolicy()): string {
+  const msg = normaliseNonmaterial(input, policy).msg
+  const keep ={ body: msg.body, category: msg.category, channel: msg.channel, from: msg.from ?? null, greeting_name: msg.greetingName ?? null, subject: msg.subject ?? null, thread_ref: msg.threadRef ?? null, to: [...(msg.to ?? [])] }
   return createHash('sha256').update(JSON.stringify(keep)).digest('hex').slice(0, 16)
 }
 
@@ -445,7 +484,7 @@ export function approvalProblems(approval: VoiceApproval | null, msg: VoiceMessa
   if (!approval) return ['no approval recorded for this message']
   const why: string[] = []
   if (!approval.byFounder) why.push('only Lawal approves a founder-voice message')
-  if (approval.contentHash !== voiceContentHash(msg)) why.push('changed after approval: approve the new wording')
+  if (approval.contentHash !== voiceContentHash(msg, policy)) why.push('changed after approval: approve the new wording')
   if (approval.policyVersion !== policy.version) why.push('voice policy changed since approval: approve again')
   return why
 }
