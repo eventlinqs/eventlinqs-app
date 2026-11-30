@@ -11,8 +11,8 @@ import { UNWIRED_READERS, consoleAlerts, readersByChannel, supabaseActionStore, 
  * operations").
  *
  * It rides the existing every minute Vercel cron, /api/cron/platform-notify, so the ledger adds no cron and no new cost
- * (the PM's 21:56 of 30 November); /api/cron/ops-actions keeps a direct machine call for an operator run. The switch
- * ops_actions_paused stops it. Email goes through the hello@ mailbox's Graph executor where production holds its
+ * (the PM's 21:56 of 30 November). It has no route of its own: a cron route with no schedule never runs, and the gate's
+ * cron-routes-scheduled guard refuses one (1 December 2026). The switch ops_actions_paused stops it. Email goes through the hello@ mailbox's Graph executor where production holds its
  * credentials; the social channels fail closed until their executor is wired, so nothing is posted from here yet.
  *
  * It never throws: a failed tick is reported in its answer and logged, so the run it rides is never stopped by it.
