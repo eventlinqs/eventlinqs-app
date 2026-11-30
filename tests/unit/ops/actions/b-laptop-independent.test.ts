@@ -11,18 +11,25 @@ import { describe, expect, it } from 'vitest'
 const ROOT = process.cwd()
 const LIB = join(ROOT, 'src', 'lib', 'ops', 'actions')
 const ROUTE = join(ROOT, 'src', 'app', 'api', 'cron', 'ops-actions', 'route.ts')
+const RIDE = join(ROOT, 'src', 'app', 'api', 'cron', 'platform-notify', 'route.ts')
 
 describe('Test B: the action runner is production only', () => {
-  it('runs as a Vercel cron every 5 minutes (Vercel calls it whether or not the laptop is on)', () => {
+  // The PM's 21:56 of 30 November: the ledger rides the existing every minute run, no new cron and no new cost.
+  it('rides the existing every minute Vercel cron (platform-notify) and adds no cron of its own', () => {
     const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')) as { crons: { path: string; schedule: string }[] }
-    expect(vercel.crons).toContainEqual({ path: '/api/cron/ops-actions', schedule: '*/5 * * * *' })
+    expect(vercel.crons).toContainEqual({ path: '/api/cron/platform-notify', schedule: '* * * * *' })
+    expect(vercel.crons.map((c) => c.path)).not.toContain('/api/cron/ops-actions')
+    const ride = readFileSync(RIDE, 'utf8')
+    expect(ride).toMatch(/requireCronAuth/)
+    expect(ride).toMatch(/runOpsActionsTick\(/)
   })
 
-  it('its route exists, is machine authed, and calls the one runner', () => {
+  it('its own route stays for a direct machine call, is machine authed, and calls the one tick', () => {
     expect(existsSync(ROUTE)).toBe(true)
     const route = readFileSync(ROUTE, 'utf8')
     expect(route).toMatch(/requireCronAuth/)
-    expect(route).toMatch(/runDueActions/)
+    expect(route).toMatch(/runOpsActionsTick\(/)
+    expect(readFileSync(join(LIB, 'run.ts'), 'utf8')).toMatch(/runDueActions\(/)
   })
 
   it('nothing in the runner reaches for the laptop, a Claude session, a browser or the local gateway', () => {
