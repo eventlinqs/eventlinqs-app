@@ -24,11 +24,10 @@ describe('Test B: the action runner is production only', () => {
     expect(ride).toMatch(/runOpsActionsTick\(/)
   })
 
-  it('its own route stays for a direct machine call, is machine authed, and calls the one tick', () => {
-    expect(existsSync(ROUTE)).toBe(true)
-    const route = readFileSync(ROUTE, 'utf8')
-    expect(route).toMatch(/requireCronAuth/)
-    expect(route).toMatch(/runOpsActionsTick\(/)
+  // 1 December 2026: the gate's cron-routes-scheduled guard refused a cron route with no schedule ("so it never
+  // runs"). The ledger has no route of its own: its one tick runs inside platform-notify, every minute.
+  it('has no route of its own: the one tick, which runs the runner, is called only by the every minute run', () => {
+    expect(existsSync(ROUTE)).toBe(false)
     expect(readFileSync(join(LIB, 'run.ts'), 'utf8')).toMatch(/runDueActions\(/)
   })
 
