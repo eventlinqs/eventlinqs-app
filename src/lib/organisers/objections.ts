@@ -49,7 +49,8 @@ export const ORGANISER_OBJECTIONS: OrganiserObjection[] = [
   },
   {
     q: 'I have no time to set up another platform.',
-    a: 'Describe your event in a sentence and the draft builds itself: the title, the summary, the times, the tiers. You correct what is wrong and publish. And for the first organisers it is not even that: the founder sets your first event up with you on a 20 minute call, from whatever you already have, and hands you back a live page to approve.',
+    // Lawal, 30 November 2026, 13:01, point 3: no manual event creation is promised; publishing is self serve.
+    a: 'Describe your event in a sentence and the draft builds itself: the title, the summary, the times, the tiers. You correct what is wrong and publish.',
   },
   {
     q: 'My people buy tickets somewhere else.',
