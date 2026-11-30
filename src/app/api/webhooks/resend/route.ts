@@ -3,6 +3,7 @@ import { Resend } from 'resend'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { captureException } from '@/lib/observability/sentry'
 import { deliveryFactsOf, recordDeliveryFacts, type ResendWebhookEvent } from '@/lib/email/delivery-events'
+import { resendWebhookSecret } from '@/lib/email/resend-webhook-registration'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,10 +20,12 @@ export const dynamic = 'force-dynamic'
  * Public by design: the caller is Resend, with no session; the signature is the credential.
  */
 export async function POST(request: NextRequest) {
-  const secret = process.env.RESEND_WEBHOOK_SECRET
+  // The variable first, then the secret production stored when it registered its own webhook (30 November 2026,
+  // src/lib/email/resend-webhook-registration.ts, run by the daily heartbeat).
+  const secret = await resendWebhookSecret(createAdminClient())
   const key = process.env.RESEND_API_KEY
   if (!secret || !key) {
-    console.error(`[webhooks/resend] ${secret ? 'RESEND_API_KEY' : 'RESEND_WEBHOOK_SECRET'} is not set; refusing every delivery event`)
+    console.error(`[webhooks/resend] ${secret ? 'RESEND_API_KEY is not set' : 'no signing secret (RESEND_WEBHOOK_SECRET unset and none stored)'}; refusing every delivery event`)
     return NextResponse.json({ error: 'not configured' }, { status: 503 })
   }
   const payload = await request.text()

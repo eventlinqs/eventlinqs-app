@@ -575,7 +575,7 @@ export const ENV_MANIFEST = [
     forbiddenOn: [],
     optionalOn: ['production', 'preview', 'development'],
     optionalReason:
-      'the route answers 503 and records nothing while it is unset, and the webhook only exists once it is registered in Resend (a scripted production configuration write under the project manager\'s YES); requiring it would block every deployment on that one registration. Its format is not stated on Resend\'s verification page (https://resend.com/docs/webhooks/verify-webhooks-requests, fetched 29 October 2026), so no tighter shape is claimed',
+      'the route verifies with this variable when it is set and otherwise with the signing secret production stored when it registered its own webhook (src/lib/email/resend-webhook-registration.ts, run by the daily heartbeat, 30 November 2026); it answers 503 and records nothing only while neither exists, and requiring the variable would block every deployment on a registration production now makes itself. Its format is not stated on Resend\'s verification page (https://resend.com/docs/webhooks/verify-webhooks-requests, fetched 29 October 2026), so no tighter shape is claimed',
     mustBeSensitive: true,
     previewBranchScoping: 'forbidden',
     shape: SHAPES.anyNonEmpty,

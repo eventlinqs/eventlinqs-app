@@ -7,7 +7,8 @@ import { readPilotLine } from '@/lib/outreach/pilot-board'
 import { melbourneDateWords, morningReportEmail } from '@/lib/admin/morning-report-email'
 import { sendEmail } from '@/lib/email/send'
 import { founderDestination } from '@/lib/env/destinations'
-import { getSiteUrl } from '@/lib/site-url'
+import { CANONICAL_HOST, getSiteUrl } from '@/lib/site-url'
+import { ensureResendWebhook } from '@/lib/email/resend-webhook-registration'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { readTimetable } from '@/lib/ops/timetable-read'
 import { readLessons, recordLesson } from '@/lib/ops/lessons'
@@ -50,6 +51,20 @@ async function handleGET(request: NextRequest) {
     } catch (err) {
       console.error('[health-heartbeat] send failed:', err)
     }
+  }
+
+  // RESEND'S DELIVERY WEBHOOK, KEPT REGISTERED (WINDOW 5A, 30 November 2026; the readiness gate, area 15): production
+  // registers its own webhook with the key it holds and stores the signing secret the route verifies with
+  // (src/lib/email/resend-webhook-registration.ts). Once stored, this is one read a day. Named, never thrown.
+  let deliveryWebhook = 'dry'
+  if (!dry) {
+    const apiKey = process.env.RESEND_API_KEY
+    deliveryWebhook = apiKey
+      ? await ensureResendWebhook({ db: createAdminClient(), apiKey, endpoint: `https://${CANONICAL_HOST}/api/webhooks/resend` })
+          .then((r) => (r.state === 'refused' ? `refused: ${r.reason}` : `${r.state} ${r.webhookId}`))
+          .catch((err: unknown) => `not registered: ${err instanceof Error ? err.message : String(err)}`)
+      : 'not registered: RESEND_API_KEY is not set'
+    console.log(`[health-heartbeat] delivery webhook: ${deliveryWebhook}`)
   }
 
   // THE 08:00 REPORT, SENT HERE (the PM's 22:14 of 19 November 2026, item 4; src/lib/admin/morning-report-email.ts):
@@ -127,7 +142,7 @@ async function handleGET(request: NextRequest) {
     await recordPhaseRun(createAdminClient(), { phase: 'report', ride: 'heartbeat', startedAt: now, endedAt: new Date(), units: 7, result: `the morning report ${report}${reportId ? `, Resend id ${reportId}` : ''}`, failed: report !== 'sent' })
   }
 
-  return NextResponse.json({ ok: status !== 'critical', status, sent, report, dry, checkedAt: new Date().toISOString(), checks: results })
+  return NextResponse.json({ ok: status !== 'critical', status, sent, report, deliveryWebhook, dry, checkedAt: new Date().toISOString(), checks: results })
 }
 
 /** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
