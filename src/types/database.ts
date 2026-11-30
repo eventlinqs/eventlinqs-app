@@ -6549,6 +6549,154 @@ export type Database = {
           },
         ]
       }
+      ops_action_events: {
+        Row: {
+          action_id: string
+          at: string
+          from_state: string | null
+          id: number
+          note: string
+          to_state: string
+        }
+        Insert: {
+          action_id: string
+          at?: string
+          from_state?: string | null
+          id?: never
+          note?: string
+          to_state: string
+        }
+        Update: {
+          action_id?: string
+          at?: string
+          from_state?: string | null
+          id?: never
+          note?: string
+          to_state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ops_action_events_action_id_fkey"
+            columns: ["action_id"]
+            isOneToOne: false
+            referencedRelation: "ops_actions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ops_actions: {
+        Row: {
+          accepted_at: string | null
+          approval_scope: string | null
+          approval_words: string | null
+          approved_at: string | null
+          approved_audience_sha256: string | null
+          approved_by: string | null
+          approved_channel: string | null
+          approved_content_sha256: string | null
+          assets_cleared: boolean
+          attempts: number
+          audience: string[]
+          carries_new_claim: boolean
+          category: string
+          channel: string
+          claimed_until: string | null
+          contact_id: string | null
+          content_sha256: string
+          created_at: string
+          id: string
+          important_reason: string | null
+          kind: string
+          next_attempt_at: string | null
+          not_after: string | null
+          provider_message_id: string | null
+          provider_ref: string
+          reason: string | null
+          replies_to_inbound: boolean
+          scheduled_for: string | null
+          series_key: string | null
+          standing_rule_id: string | null
+          state: string
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          approval_scope?: string | null
+          approval_words?: string | null
+          approved_at?: string | null
+          approved_audience_sha256?: string | null
+          approved_by?: string | null
+          approved_channel?: string | null
+          approved_content_sha256?: string | null
+          assets_cleared?: boolean
+          attempts?: number
+          audience: string[]
+          carries_new_claim?: boolean
+          category: string
+          channel: string
+          claimed_until?: string | null
+          contact_id?: string | null
+          content_sha256: string
+          created_at?: string
+          id?: string
+          important_reason?: string | null
+          kind: string
+          next_attempt_at?: string | null
+          not_after?: string | null
+          provider_message_id?: string | null
+          provider_ref: string
+          reason?: string | null
+          replies_to_inbound?: boolean
+          scheduled_for?: string | null
+          series_key?: string | null
+          standing_rule_id?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          approval_scope?: string | null
+          approval_words?: string | null
+          approved_at?: string | null
+          approved_audience_sha256?: string | null
+          approved_by?: string | null
+          approved_channel?: string | null
+          approved_content_sha256?: string | null
+          assets_cleared?: boolean
+          attempts?: number
+          audience?: string[]
+          carries_new_claim?: boolean
+          category?: string
+          channel?: string
+          claimed_until?: string | null
+          contact_id?: string | null
+          content_sha256?: string
+          created_at?: string
+          id?: string
+          important_reason?: string | null
+          kind?: string
+          next_attempt_at?: string | null
+          not_after?: string | null
+          provider_message_id?: string | null
+          provider_ref?: string
+          reason?: string | null
+          replies_to_inbound?: boolean
+          scheduled_for?: string | null
+          series_key?: string | null
+          standing_rule_id?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ops_actions_standing_rule_id_fkey"
+            columns: ["standing_rule_id"]
+            isOneToOne: false
+            referencedRelation: "ops_standing_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ops_lessons: {
         Row: {
           cause: string | null
@@ -6629,6 +6777,42 @@ export type Database = {
           started_at?: string
           unit?: string
           units?: number
+        }
+        Relationships: []
+      }
+      ops_standing_rules: {
+        Row: {
+          approved_at: string
+          approved_by: string
+          channel: string
+          created_at: string
+          id: string
+          is_on: boolean
+          kind: string
+          own_account: string
+          words: string
+        }
+        Insert: {
+          approved_at: string
+          approved_by: string
+          channel: string
+          created_at?: string
+          id?: string
+          is_on?: boolean
+          kind: string
+          own_account: string
+          words: string
+        }
+        Update: {
+          approved_at?: string
+          approved_by?: string
+          channel?: string
+          created_at?: string
+          id?: string
+          is_on?: boolean
+          kind?: string
+          own_account?: string
+          words?: string
         }
         Relationships: []
       }
@@ -7934,6 +8118,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      outreach_legacy_marks: {
+        Row: {
+          lifted_at: string | null
+          lifted_basis: string | null
+          lifted_by: string | null
+          marked_at: string
+          organiser_id: string
+          reason: string
+        }
+        Insert: {
+          lifted_at?: string | null
+          lifted_basis?: string | null
+          lifted_by?: string | null
+          marked_at?: string
+          organiser_id: string
+          reason: string
+        }
+        Update: {
+          lifted_at?: string | null
+          lifted_basis?: string | null
+          lifted_by?: string | null
+          marked_at?: string
+          organiser_id?: string
+          reason?: string
+        }
+        Relationships: []
       }
       outreach_message_mailboxes: {
         Row: {
@@ -14560,6 +14771,10 @@ export type Database = {
       claim_founding_spot: {
         Args: { p_city_slug: string; p_org_id: string }
         Returns: number
+      }
+      claim_ops_action: {
+        Args: { p_id: string; p_seconds: number }
+        Returns: boolean
       }
       claim_social_publish_lease: {
         Args: { p_holder: string; p_seconds: number }

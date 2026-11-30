@@ -122,10 +122,7 @@ BEGIN
     v_out := v_out || ' | M10b a signed in user is refused: PASS';
   END;
 
-  IF v_fail = 0 THEN
-    RAISE EXCEPTION 'PROOF PASSED, 0 failure(s)%', v_out;
-  ELSE
-    RAISE EXCEPTION 'PROOF FAILED, % failure(s)%', v_fail, v_out;
-  END IF;
+  RAISE EXCEPTION 'PROOF % (% failure(s), rolled back):%',
+    CASE WHEN v_fail = 0 THEN 'PASSED' ELSE 'FAILED' END, v_fail, v_out;
 END
 $proof$;
