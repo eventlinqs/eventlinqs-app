@@ -26,7 +26,11 @@ export interface OfferOutcome {
 /** Lawal took this headline at 06:50 on 15 November 2026 (relayed by the PM at 07:00), over the version 2 draft. */
 export const OFFER_HEADLINE = 'Reach people beyond your own followers.'
 
-export const OFFER_SUBLINE = 'Discovery, selling, promotion and your audience, in one place.'
+/**
+ * Lawal's organiser first approval of 30 November 2026, 13:01, point 2: "EventLinqs is an event publishing, ticketing,
+ * and organiser-growth platform. Organisers do not need to use EventLinqs exclusively." The headline above stays his.
+ */
+export const OFFER_SUBLINE = 'Event publishing, ticketing and organiser growth, in one place. Use EventLinqs alongside the platforms you already use.'
 
 export const OFFER_OUTCOMES: readonly OfferOutcome[] = [
   {

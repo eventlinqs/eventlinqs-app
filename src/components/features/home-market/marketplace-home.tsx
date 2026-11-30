@@ -150,19 +150,30 @@ export async function MarketplaceHome() {
             <h2 id="sell-heading" className={SECTION_HEADING}>
               Sell tickets on EventLinqs
             </h2>
+            {/* Lawal's organiser first approval of 30 November 2026, 13:01, points 2 and 3: publishing and ticketing,
+                non exclusive, and no promise of reach. */}
             <p className="mt-2 font-display text-base font-semibold text-ink-600">
-              List free, reach people looking for what to do this weekend, and own every attendee relationship. Paid out after
+              Publish your event free or sell tickets with EventLinqs, alongside the platforms you already use. Paid out after
               your event.
             </p>
           </div>
-          <Link
-            href="/organisers"
-            prefetch={false}
-            className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-ink-900 px-7 font-display text-base font-extrabold text-white transition-colors hover:bg-ink-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 lg:ml-auto"
-          >
-            Start selling
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
+          <div className="flex shrink-0 flex-col gap-3 sm:flex-row lg:ml-auto">
+            <Link
+              href="/organisers/signup?src=home"
+              prefetch={false}
+              className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-ink-900 px-7 font-display text-base font-extrabold text-white transition-colors hover:bg-ink-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2"
+            >
+              Create an event and sell tickets
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+            <Link
+              href="/start?src=home"
+              prefetch={false}
+              className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border border-ink-900 px-7 font-display text-base font-extrabold text-ink-900 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2"
+            >
+              List your event
+            </Link>
+          </div>
         </section>
       </main>
       <SiteFooter />
