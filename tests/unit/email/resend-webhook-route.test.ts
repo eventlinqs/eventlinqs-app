@@ -8,9 +8,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const upserts: unknown[] = []
 const stops: unknown[] = []
 let failWrite = false
+let storedSecret: string | null = null
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from: () => ({
+      // The stored registration (resend_webhook_registrations), read only when RESEND_WEBHOOK_SECRET is unset.
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: storedSecret ? { signing_secret: storedSecret } : null, error: null }) }) }),
       upsert: async (row: unknown) => {
         if (failWrite) return { error: { message: 'boom' }, count: null }
         upserts.push(row)
@@ -44,6 +47,7 @@ beforeEach(() => {
   upserts.length = 0
   stops.length = 0
   failWrite = false
+  storedSecret = null
   process.env.RESEND_WEBHOOK_SECRET = SECRET
   process.env.RESEND_API_KEY = 'test-key-not-used-to-verify'
 })
@@ -53,6 +57,18 @@ describe('POST /api/webhooks/resend', () => {
     delete process.env.RESEND_WEBHOOK_SECRET
     expect((await POST(signed(complaint))).status).toBe(503)
     expect(upserts).toEqual([])
+  })
+
+  // 30 November 2026: production registers its own webhook and stores the signing secret
+  // (src/lib/email/resend-webhook-registration.ts), so the variable may stay unset.
+  test('no variable, the stored secret: verified with it, recorded', async () => {
+    delete process.env.RESEND_WEBHOOK_SECRET
+    storedSecret = SECRET
+    const unsigned = await POST(new Request('https://x/api/webhooks/resend', { method: 'POST', body: complaint }) as unknown as Parameters<typeof POST>[0])
+    expect(unsigned.status).toBe(400)
+    const res = await POST(signed(complaint))
+    expect(res.status).toBe(200)
+    expect(upserts.length).toBe(1)
   })
 
   test('no signature headers: 400, nothing written', async () => {
