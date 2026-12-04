@@ -36,77 +36,92 @@ type Db = SupabaseClient
 export type Centre = { sections: Section[]; readAt: string; firstLettersToday: number }
 
 export async function readCentre(db: Db, now: Date): Promise<Centre> {
-  const touches = await readEveryRow<TouchRow & { comms_category: CommsCategory; comms_subtype: string; scheduled_for: string | null; night_report_id: string | null }>('the CRM messages', (a, b) =>
-    db.from('outreach_touches').select('id, state, drafted_at, sent_at, comms_category, comms_subtype, scheduled_for, night_report_id').order('id').range(a, b) as never,
-  )
-  const bounces = await readEveryRow<{ touch_id: string }>('the bounces', (a, b) =>
-    db.from('outreach_delivery_events').select('touch_id').in('kind', ['bounce_hard', 'bounce_soft']).order('id').range(a, b) as never,
-  )
-  const replies = await readEveryRow<{ touch_id: string | null; contact_id: string; outcome: string }>('the replies', (a, b) =>
-    db.from('outreach_replies').select('touch_id, contact_id, outcome').order('id').range(a, b) as never,
-  )
-  const pieces = await readEveryRow<{ id: string; planned_at: string | null }>('the social pieces', (a, b) =>
-    db.from('social_pieces').select('id, planned_at').order('id').range(a, b) as never,
-  )
-  const approvals = await readEveryRow<{ piece_id: string }>('the social approvals', (a, b) =>
-    db.from('social_piece_approvals').select('piece_id').order('id').range(a, b) as never,
-  )
-  const schedules = await readEveryRow<{ piece_id: string; state: string; published_ref: string | null; published_at: string | null; created_at: string | null; held_reason: string | null; go_at: string | null }>(
-    'the social schedules',
-    (a, b) => db.from('social_piece_schedules').select('piece_id, state, published_ref, published_at, created_at, held_reason, go_at').order('id').range(a, b) as never,
-  )
-  // A piece set aside: its newest version rejected (expired when its nights started, or rejected by a person).
-  const revisions = await readEveryRow<{ piece_id: string; version: number }>('the social revisions', (a, b) =>
-    db.from('social_piece_revisions').select('piece_id, version').order('id').range(a, b) as never,
-  )
-  const rejections = await readEveryRow<{ piece_id: string; revision: number }>('the social rejections', (a, b) =>
-    db.from('social_piece_decisions').select('piece_id, revision').eq('decision', 'rejected').order('id').range(a, b) as never,
-  )
-  const reports = await readEveryRow<{ id: string; event_id: string; night_ended_at: string | null; read_at: string | null; sent_at: string | null; figures: unknown }>('the night reports', (a, b) =>
-    db.from('organiser_night_reports').select('id, event_id, night_ended_at, read_at, sent_at, figures').order('id').range(a, b) as never,
-  )
-  // Who a night report could go to, as the planner's message 8 path reads it: the night's venue, the organisers who run
-  // it, and which of them are partners (a contact's yes or interested, or their own express consent).
-  const venueLinks = await readEveryRow<{ venue_id: string; organiser_id: string }>('the organisers of each venue', (a, b) =>
-    db.from('organiser_venues').select('venue_id, organiser_id').order('venue_id').order('organiser_id').range(a, b) as never,
-  )
-  const contacts = await readEveryRow<{ id: string; organiser_id: string; basis: string | null }>('the email contacts', (a, b) =>
-    db.from('organiser_contacts').select('id, organiser_id, basis').eq('channel', 'email').order('id').range(a, b) as never,
-  )
+  // THE READS GO OUT TOGETHER (founder directive of 5 December 2026, section 9). No table below waits on another, so they
+  // are read at once: one after another they were 69 requests in a row, a median 6.7 seconds on TEST
+  // (C:/dev/EVIDENCE/EL-5DEC/part2/centre-before.txt). Every select is the one it was; the counting below is unchanged.
+  const [touches, bounces, replies, pieces, approvals, schedules, revisions, rejections, reports, venueLinks, contacts, digests, notices, notifications, activations, permissions, platform] = await Promise.all([
+    readEveryRow<TouchRow & { comms_category: CommsCategory; comms_subtype: string; scheduled_for: string | null; night_report_id: string | null }>('the CRM messages', (a, b) =>
+      db.from('outreach_touches').select('id, state, drafted_at, sent_at, comms_category, comms_subtype, scheduled_for, night_report_id').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ touch_id: string }>('the bounces', (a, b) =>
+      db.from('outreach_delivery_events').select('touch_id').in('kind', ['bounce_hard', 'bounce_soft']).order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ touch_id: string | null; contact_id: string; outcome: string }>('the replies', (a, b) =>
+      db.from('outreach_replies').select('touch_id, contact_id, outcome').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ id: string; planned_at: string | null }>('the social pieces', (a, b) =>
+      db.from('social_pieces').select('id, planned_at').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ piece_id: string }>('the social approvals', (a, b) =>
+      db.from('social_piece_approvals').select('piece_id').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ piece_id: string; state: string; published_ref: string | null; published_at: string | null; created_at: string | null; held_reason: string | null; go_at: string | null }>(
+      'the social schedules',
+      (a, b) => db.from('social_piece_schedules').select('piece_id, state, published_ref, published_at, created_at, held_reason, go_at').order('id').range(a, b) as never,
+    ),
+    // A piece set aside: its newest version rejected (expired when its nights started, or rejected by a person).
+    readEveryRow<{ piece_id: string; version: number }>('the social revisions', (a, b) =>
+      db.from('social_piece_revisions').select('piece_id, version').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ piece_id: string; revision: number }>('the social rejections', (a, b) =>
+      db.from('social_piece_decisions').select('piece_id, revision').eq('decision', 'rejected').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ id: string; event_id: string; night_ended_at: string | null; read_at: string | null; sent_at: string | null; figures: unknown }>('the night reports', (a, b) =>
+      db.from('organiser_night_reports').select('id, event_id, night_ended_at, read_at, sent_at, figures').order('id').range(a, b) as never,
+    ),
+    // Who a night report could go to, as the planner's message 8 path reads it: the night's venue, the organisers who run
+    // it, and which of them are partners (a contact's yes or interested, or their own express consent).
+    readEveryRow<{ venue_id: string; organiser_id: string }>('the organisers of each venue', (a, b) =>
+      db.from('organiser_venues').select('venue_id, organiser_id').order('venue_id').order('organiser_id').range(a, b) as never,
+    ),
+    readEveryRow<{ id: string; organiser_id: string; basis: string | null }>('the email contacts', (a, b) =>
+      db.from('organiser_contacts').select('id, organiser_id, basis').eq('channel', 'email').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ digest_date: string | null; sent_at: string | null }>('the sales digests', (a, b) =>
+      db.from('organiser_sales_digest_sends').select('digest_date, sent_at').order('organisation_id').order('digest_date').range(a, b) as never,
+    ),
+    readEveryRow<{ delivery_state: string; occurred_at: string | null; sent_at: string | null }>('the platform notices', (a, b) =>
+      db.from('platform_notifications').select('delivery_state, occurred_at, sent_at').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ comms_category: string; scheduled_for: string | null; sent_at: string | null; opened_at: string | null; created_at: string | null }>(
+      'the notifications',
+      (a, b) => db.from('notifications').select('comms_category, scheduled_for, sent_at, opened_at, created_at').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ at: string | null }>('the ticketing activations', (a, b) =>
+      db.from('ticketing_activations').select('at').order('id').range(a, b) as never,
+    ),
+    readEveryRow<{ granted_at: string | null }>('the image permissions', (a, b) =>
+      db.from('organiser_permissions').select('granted_at').is('withdrawn_at', null).order('id').range(a, b) as never,
+    ),
+    // The platform's own listings organisation is never anyone's partner (src/lib/growth/platform-organiser.ts).
+    readPlatformOrganiserIds(db),
+  ])
   const reportEvents = [...new Set(reports.map((r) => r.event_id))]
   const venueOf = new Map<string, string | null>()
   // Message 8 version 2 finds a night's partner by three roads (src/lib/outreach/after-your-night.ts nightPartner): a
   // venue they run, their own organisation, a booking page on their own website's host; and judges T+1 to T+3 in the
   // night's own zone. So each night's organisation, booking pages and zone are read with its venue.
   const nightOf = new Map<string, { organisationId: string | null; pages: string[]; zone: string }>()
-  for (let i = 0; i < reportEvents.length; i += 150) {
-    const ids = reportEvents.slice(i, i + 150)
-    const part = await db.from('events').select('id, venue_id, organisation_id, external_ticket_url, timezone').in('id', ids)
-    if (part.error) throw new Error(`the nights' venues could not be read: ${part.error.message}`)
-    const links = await db.from('event_booking_links').select('event_id, url').in('event_id', ids)
-    if (links.error) throw new Error(`the nights' booking pages could not be read: ${links.error.message}`)
+  const chunks: string[][] = []
+  for (let i = 0; i < reportEvents.length; i += 150) chunks.push(reportEvents.slice(i, i + 150))
+  const nightReads = await Promise.all(
+    chunks.map(async (ids) => {
+      const [part, links] = await Promise.all([
+        db.from('events').select('id, venue_id, organisation_id, external_ticket_url, timezone').in('id', ids),
+        db.from('event_booking_links').select('event_id, url').in('event_id', ids),
+      ])
+      if (part.error) throw new Error(`the nights' venues could not be read: ${part.error.message}`)
+      if (links.error) throw new Error(`the nights' booking pages could not be read: ${links.error.message}`)
+      return { part, links }
+    }),
+  )
+  for (const { part, links } of nightReads) {
     for (const e of (part.data ?? []) as { id: string; venue_id: string | null; organisation_id: string | null; external_ticket_url: string | null; timezone: string | null }[]) {
       venueOf.set(e.id, e.venue_id)
       const pages = [e.external_ticket_url, ...((links.data ?? []) as { event_id: string; url: string }[]).filter((l) => l.event_id === e.id).map((l) => l.url)].filter((u): u is string => Boolean(u))
       nightOf.set(e.id, { organisationId: e.organisation_id, pages, zone: (e.timezone ?? '').trim() || 'Australia/Melbourne' })
     }
   }
-  const digests = await readEveryRow<{ digest_date: string | null; sent_at: string | null }>('the sales digests', (a, b) =>
-    db.from('organiser_sales_digest_sends').select('digest_date, sent_at').order('organisation_id').order('digest_date').range(a, b) as never,
-  )
-  const notices = await readEveryRow<{ delivery_state: string; occurred_at: string | null; sent_at: string | null }>('the platform notices', (a, b) =>
-    db.from('platform_notifications').select('delivery_state, occurred_at, sent_at').order('id').range(a, b) as never,
-  )
-  const notifications = await readEveryRow<{ comms_category: string; scheduled_for: string | null; sent_at: string | null; opened_at: string | null; created_at: string | null }>(
-    'the notifications',
-    (a, b) => db.from('notifications').select('comms_category, scheduled_for, sent_at, opened_at, created_at').order('id').range(a, b) as never,
-  )
-  const activations = await readEveryRow<{ at: string | null }>('the ticketing activations', (a, b) =>
-    db.from('ticketing_activations').select('at').order('id').range(a, b) as never,
-  )
-  const permissions = await readEveryRow<{ granted_at: string | null }>('the image permissions', (a, b) =>
-    db.from('organiser_permissions').select('granted_at').is('withdrawn_at', null).order('id').range(a, b) as never,
-  )
 
   const bounced = new Set(bounces.map((b) => b.touch_id))
   const replyCount = new Map<string, number>()
@@ -143,11 +158,12 @@ export async function readCentre(db: Db, now: Date): Promise<Centre> {
   const lettered = new Set(touches.filter((t) => t.night_report_id && t.state !== 'void').map((t) => t.night_report_id as string))
   // The partners' own rows, for the roads; the platform's own listings organisation is never anyone's partner, and a
   // night under it has no organiser on record by that road (src/lib/growth/platform-organiser.ts).
-  const platform = await readPlatformOrganiserIds(db)
   const partnerIds = [...partners].filter((o) => !platform.has(o))
-  const partnerRows = partnerIds.length > 0 ? await db.from('organisers').select('id, organisation_id, website_url').in('id', partnerIds) : { data: [], error: null }
+  const [partnerRows, platformOrgs] = await Promise.all([
+    partnerIds.length > 0 ? db.from('organisers').select('id, organisation_id, website_url').in('id', partnerIds) : { data: [], error: null },
+    platform.size > 0 ? db.from('organisers').select('organisation_id').in('id', [...platform]) : { data: [], error: null },
+  ])
   if (partnerRows.error) throw new Error(`the partners could not be read: ${partnerRows.error.message}`)
-  const platformOrgs = platform.size > 0 ? await db.from('organisers').select('organisation_id').in('id', [...platform]) : { data: [], error: null }
   if (platformOrgs.error) throw new Error(`the platform's own organisation could not be read: ${platformOrgs.error.message}`)
   const platformOrganisations = new Set(((platformOrgs.data ?? []) as { organisation_id: string | null }[]).map((o) => o.organisation_id).filter((x): x is string => Boolean(x)))
   const roads = ((partnerRows.data ?? []) as { id: string; organisation_id: string | null; website_url: string | null }[]).map((o) => ({ id: o.id, organisationId: o.organisation_id, websiteUrl: o.website_url }))

@@ -2,21 +2,23 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, Megaphone, Send, Settings, Ticket, Users, Wallet, Workflow, type LucideIcon } from 'lucide-react'
+import { Building2, ChartColumn, LayoutDashboard, Megaphone, Send, Settings, Ticket, UsersRound, Wallet, Workflow, type LucideIcon } from 'lucide-react'
 import { activeHref, type AdminNavGroupKey, type AdminNavGroupLinks } from './admin-nav'
 
 /**
- * The admin's one navigation by workflow (Lawal, 15 November 2026, 20:52, item 2), drawn the same in the desktop sidebar
+ * The admin's one navigation by business area (the founder directive of 5 December 2026, section 6), drawn the same in the desktop sidebar
  * and the mobile drawer: a heading per group with its icon, its pages under it, the page you are on marked in gold.
  */
 const ICONS: Record<AdminNavGroupKey, LucideIcon> = {
-  today: CalendarDays,
-  events: Ticket,
-  organisers: Users,
+  overview: LayoutDashboard,
+  marketing: Megaphone,
   outreach: Send,
-  social: Megaphone,
-  automation: Workflow,
+  events: Ticket,
+  organisers: Building2,
   money: Wallet,
+  audience: UsersRound,
+  automation: Workflow,
+  analytics: ChartColumn,
   settings: Settings,
 }
 

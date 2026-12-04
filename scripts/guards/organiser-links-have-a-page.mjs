@@ -31,6 +31,7 @@ const REVIEWED = {
   'src/components/features/home/featured-organisers-section.tsx': 'imported by no page',
   'src/lib/events/revalidate-event.ts': 'a path to refresh, never a link',
   'src/lib/stripe/business-profile.ts': 'an onboarded organiser\'s own Stripe profile; the listings organisation never onboards',
+  'src/lib/admin/ops-day-read.ts': 'server-only, read by /admin/calendar alone; it builds /admin/organisers/<id> and /admin/crm/organisers/<id>, the staff records, never the public page',
 }
 const PRIVATE = /^src\/(app\/admin\/|app\/\(dashboard\)\/)/
 const BUILDS = /\/organisers\/\$\{/
