@@ -5,6 +5,12 @@
   "_auditMethod": "Close-out PR1. Each verdict rests on a file-by-file comparison of what the branch adds against what origin/main holds, never on the title.",
   "parked": [
     {
+      "number": 375,
+      "branch": "feat/el-automation-30nov-pr",
+      "why": "Lawal's 08:05 of 5 December 2026: the security run ships now as its own release under the existing release controls, so #376 (the closed public reads and the open subscribe write) is the single active pull request and this train, the legacy campaign's closure and the action ledger of 30 November, waits for it. Its branch adds the ledger tables and migrations that main does not hold, so closing it would lose them.",
+      "unblockedBy": "#376 merged and production read back; then this branch is rebased onto main, this entry is removed in the same push, and it is gated as the single active pull request."
+    },
+    {
       "number": 104,
       "branch": "docs/marketing-and-merge-103-evidence",
       "why": "Adds docs/marketing/CONTENT-PLAN.md and docs/marketing/OUTREACH-TEMPLATES.md, both of which exist on main nowhere, so closing it loses them. Held rather than landed because the positioning ruling of 7 September 2026 retired the strapline both documents were written around, and landing marketing copy that contradicts the locked positioning would put the defect the positioning-lock guard exists to catch into the repository by hand.",
