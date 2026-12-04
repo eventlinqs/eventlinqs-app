@@ -18,6 +18,10 @@
  * a FAIL or a manual step sets it to zero. Pure.
  */
 
+import { fromZonedInputValue } from '@/lib/dates/event-time'
+
+const MELBOURNE = 'Australia/Melbourne'
+
 export const DISCOVERY_PARTS = ['a', 'b', 'c', 'd', 'e', 'f'] as const
 export type DiscoveryPart = (typeof DISCOVERY_PARTS)[number]
 export type PartVerdict = { pass: boolean; why: string }
@@ -142,23 +146,17 @@ export function dayBefore(day: string): string {
 
 /**
  * The instants that bound a Melbourne day, from its own midnight to the next, whatever the daylight saving offset that
- * day. Pure.
+ * day and whatever the zone of the machine that asks. Pure. Each midnight is solved in two passes by the platform's
+ * own converter (src/lib/dates/event-time.ts fromZonedInputValue), which reads the offset from formatToParts and
+ * never parses a printed date. The version before 5 December 2026 parsed toLocaleString text in the runtime zone: it
+ * was right on a Melbourne laptop and an hour out under UTC (Vercel) on the days the clocks change, 2026-04-05 giving
+ * from 2026-04-04T14:00Z instead of 13:00Z (C:/dev/EVIDENCE/EL-5DEC/part2/dst-check).
  */
 export function melbourneDayBounds(day: string): { from: string; to: string } {
-  const offsetAt = (iso: string) => {
-    const at = new Date(iso)
-    const local = new Date(at.toLocaleString('en-US', { timeZone: 'Australia/Melbourne' }))
-    const utc = new Date(at.toLocaleString('en-US', { timeZone: 'UTC' }))
-    return local.getTime() - utc.getTime()
-  }
-  const startGuess = Date.parse(`${day}T00:00:00Z`)
-  const from = new Date(startGuess - offsetAt(new Date(startGuess).toISOString()))
   const next = new Date(`${day}T12:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
   const nextDay = next.toISOString().slice(0, 10)
-  const nextGuess = Date.parse(`${nextDay}T00:00:00Z`)
-  const to = new Date(nextGuess - offsetAt(new Date(nextGuess).toISOString()))
-  return { from: from.toISOString(), to: to.toISOString() }
+  return { from: fromZonedInputValue(`${day}T00:00`, MELBOURNE), to: fromZonedInputValue(`${nextDay}T00:00`, MELBOURNE) }
 }
 
 /** The line the Command Centre shows: the day, the count of seven, and each part. Pure. */

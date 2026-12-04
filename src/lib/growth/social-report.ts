@@ -277,6 +277,31 @@ function refusal(message: string): string {
   return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : `That could not be kept: ${message}`
 }
 
+/** One figure a person entered from a platform's insights for one post: ENTERED, never a count (K14). */
+export type EnteredPieceFigure = { readonly platform: string; readonly metric: string; readonly value: number; readonly readAt: string }
+
+/**
+ * The newest entered figure of each platform and measure for one post, for its admin page
+ * (src/app/admin/(authed)/social/piece/[pieceId]/page.tsx), which shows them as the platform's own figures apart
+ * from anything EventLinqs counted. Read here so this file stays the one reader of social_piece_figures. A failed
+ * read throws, named.
+ */
+export async function readEnteredPieceFigures(db: Db, pieceId: string): Promise<EnteredPieceFigure[]> {
+  const { data, error } = await db
+    .from('social_piece_figures')
+    .select('platform, metric, value, read_at')
+    .eq('piece_id', pieceId)
+    .order('read_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(`the post's entered figures: ${error.message}`)
+  const newest = new Map<string, EnteredPieceFigure>()
+  for (const r of (data ?? []) as { platform: string; metric: string; value: number | string; read_at: string }[]) {
+    const k = `${r.platform}:${r.metric}`
+    if (!newest.has(k)) newest.set(k, { platform: r.platform, metric: r.metric, value: Number(r.value), readAt: r.read_at })
+  }
+  return [...newest.values()]
+}
+
 /** J16: one platform figure for a piece that went, as a person read it in the app. */
 /**
  * The newest Instagram reach a person entered for any of these pieces, or null: for the organiser's report after a

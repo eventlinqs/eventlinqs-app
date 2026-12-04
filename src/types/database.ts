@@ -14473,6 +14473,35 @@ export type Database = {
           spot_number: number
         }[]
       }
+      admin_cron_run_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          failed: number
+          job: string
+          last_at: string
+          last_ok: boolean
+          last_success_at: string
+          runs: number
+        }[]
+      }
+      admin_day_counts: {
+        Args: { p_first: string; p_last: string }
+        Returns: {
+          approvals: number
+          checks_failed: number
+          day: string
+          emails_sent: number
+          events_published: number
+          events_starting: number
+          letters_sent: number
+          phases_failed: number
+          posts_due: number
+          posts_published: number
+          replies: number
+          runs: number
+          runs_failed: number
+        }[]
+      }
       admin_set_founding_waiver: {
         Args: {
           p_membership?: string
