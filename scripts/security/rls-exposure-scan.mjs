@@ -113,13 +113,46 @@ export const ACCEPTED = {
   'artists.owner_user_id':        'DEFERRED (LOW): person FK on a public artist profile.',
   'gigs.created_by':              'DEFERRED (LOW): person FK on a public gig listing.',
   'pricing_rules.created_by':     'DEFERRED (LOW): person FK on public region-default pricing.',
-  'feature_flags.updated_by':     'DEFERRED (LOW): person FK; flag state is already public by design.',
   'seat_section_views.created_by': 'DEFERRED (LOW): person FK on public section photos.',
+}
+
+/**
+ * THE UNCONDITIONAL READ REGISTER (production finding of 3 December 2026,
+ * EVIDENCE/SECURITY-3DEC/prod-roles-read.md; decided table by table on
+ * 5 December 2026). A permissive SELECT policy written USING (true) that reaches
+ * an untrusted role publishes EVERY ROW of the table, whatever its columns are
+ * called, so the column check above cannot see it: tax_rules and
+ * dynamic_pricing_rules carry no sensitive column name and were world readable
+ * all the same.
+ *
+ * Every table an untrusted role can read without a condition is named here
+ * with the reason a signed out visitor must see all of it. A table that is not
+ * named fails the gate. Adding a line is a security decision and belongs in
+ * review; a line whose table is no longer unconditional is reported as stale.
+ */
+export const PUBLIC_REFERENCE = {
+  artists: 'Public artist profiles (broadcast_artists). DEFERRED (LOW): pay_expectation and draw_consent are visible with the row; no artist rows on production 5 Dec 2026; narrow the column grants before the artists flag opens.',
+  city_geography: 'ABS geography codes behind the public city guides; reference data with no person or business detail.',
+  community_tag_map: 'Community slugs and their matching tokens, rendered by the public community pages.',
+  event_artists: 'Event lineups on public event pages; columns narrowed by 20260808000010 (invite_token closed).',
+  event_secondary_categories: 'Guide categories per event, read by the public city guides.',
+  event_tombstones: 'Removed event slugs, so a public URL of a removed event answers 410; columns narrowed.',
+  feature_flags: 'Public pages read whether a flag is on (cached pages read it through the anon client). Columns narrowed on 5 Dec 2026 to flag and enabled: the description and who changed it are not public.',
+  genres: 'The public genre taxonomy.',
+  subgenres: 'The public subgenre taxonomy.',
+  seat_map_sections: 'Section names and colours of public seat maps on seated event pages.',
+  seat_section_views: 'View-from-seat photos on public seated event pages.',
+  seats: 'Public seat availability on seated event pages; columns narrowed by 20260818000001.',
 }
 
 function classify(column) {
   for (const s of SENSITIVE) if (s.re.test(column)) return s.why
   return null
+}
+
+/** USING (true), in any spelling: true, (true), TRUE. */
+function isUnconditional(using) {
+  return using.replace(/[\s()]/g, '').toLowerCase() === 'true'
 }
 
 function stripComments(sql) {
@@ -417,7 +450,34 @@ export function scanMigrations(dir = DEFAULT_MIGRATIONS_DIR) {
   live.sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column))
   accepted.sort((a, b) => a.key.localeCompare(b.key))
 
-  return { live, accepted, staleAcceptances, policies, columns, grants, fileCount: files.length }
+  // Tables an untrusted role can read with no condition at all, one row each.
+  const uncondByTable = new Map()
+  for (const p of policies.values()) {
+    if (!isUnconditional(p.using)) continue
+    for (const role of UNTRUSTED_ROLES) {
+      if (!admitsRole(p, role)) continue
+      if (visibleColumns(p.table, role).length === 0) continue
+      if (!uncondByTable.has(p.table)) uncondByTable.set(p.table, { table: p.table, policy: p.name, file: p.file, roles: new Set() })
+      uncondByTable.get(p.table).roles.add(role)
+    }
+  }
+  const unconditional = [...uncondByTable.values()].sort((a, b) => a.table.localeCompare(b.table))
+  const unregisteredUnconditional = unconditional.filter((u) => !(u.table in PUBLIC_REFERENCE))
+  const staleReference = Object.keys(PUBLIC_REFERENCE).filter((t) => !uncondByTable.has(t))
+
+  return {
+    live,
+    accepted,
+    staleAcceptances,
+    unconditional,
+    unregisteredUnconditional,
+    staleReference,
+    visibleColumns,
+    policies,
+    columns,
+    grants,
+    fileCount: files.length,
+  }
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
@@ -479,6 +539,26 @@ if (invokedDirectly) {
     )
     for (const k of result.staleAcceptances) console.log(`  ${k}`)
     console.log('')
+  }
+
+  console.log(`UNCONDITIONAL READS (${result.unconditional.length}), each with its reviewed reason:`)
+  for (const u of result.unconditional) {
+    const why = PUBLIC_REFERENCE[u.table]
+    console.log(`  ${u.table} -> ${[...u.roles].join(', ')}: ${why ?? 'UNREGISTERED (policy "' + u.policy + '", ' + u.file + ')'}`)
+  }
+  console.log('')
+  if (result.staleReference.length) {
+    console.log(`STALE REGISTER ENTRIES (${result.staleReference.length}) - no longer unconditional, delete the line:`)
+    for (const t of result.staleReference) console.log(`  ${t}`)
+    console.log('')
+  }
+  if (result.unregisteredUnconditional.length) {
+    console.error(
+      `FAIL: ${result.unregisteredUnconditional.length} table(s) are readable by an untrusted role with no condition and no reviewed reason:\n` +
+        result.unregisteredUnconditional.map((u) => `  ${u.table} ("${u.policy}", ${u.file})`).join('\n') +
+        `\nScope the policy to what a public page needs, close the table to anon and authenticated, or name it in PUBLIC_REFERENCE with its reason.`,
+    )
+    process.exit(1)
   }
 
   if (result.live.length) {

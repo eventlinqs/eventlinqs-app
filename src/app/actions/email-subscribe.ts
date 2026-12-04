@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { trackEventServer } from '@/lib/analytics/plausible'
 import { getSiteUrl } from '@/lib/site-url'
 
@@ -40,7 +40,11 @@ export async function submitEmailSignup(formData: FormData): Promise<EmailSubscr
     return { ok: false, error: 'Please confirm you agree to receive updates.' }
   }
 
-  const supabase = await createClient()
+  // The service role writes: from 20261205010001 anon and authenticated may no
+  // longer write email_subscribers through the Data API (any insert with any
+  // columns, past every limit). This action validated above; the database no
+  // longer trusts a caller to have done so.
+  const supabase = createAdminClient()
   const { error } = await supabase.from('email_subscribers').insert({
     email,
     consent: true,
