@@ -22,6 +22,7 @@ import { LOCAL_DIGEST_PURPOSE } from '@/lib/consent/purposes'
 import { sendMoment } from '@/lib/newsletter/send-time'
 import { NEWSLETTER_DESIGN_A_LIVE } from '@/lib/newsletter/design-a-live'
 import { subscriberLetter } from '@/lib/newsletter/subscriber-letter'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -70,7 +71,7 @@ function earliestPeriodStillThisWeek(now: Date): string {
   return earliest.toISOString().slice(0, 10)
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -458,3 +459,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // be correct when two cities are on different periods in one invocation.
   return NextResponse.json({ ok: true, period: freshPeriod, sentTotal, cities: results })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('weekly-digest', handleGET)

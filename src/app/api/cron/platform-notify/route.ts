@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withCronRun } from '@/lib/ops/cron-run'
 import {
   dispatchPendingPlatformNotifications,
   sendHeldDigest,
@@ -25,7 +26,7 @@ export const maxDuration = 60
  * The digest runs AFTER the dispatcher in the same tick, so a run that pushes
  * orders past the daily ceiling also clears the overflow it just created.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -46,3 +47,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, error: message }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('platform-notify', handleGET)

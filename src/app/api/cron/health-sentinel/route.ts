@@ -6,6 +6,7 @@ import { recordSentinelRun } from '@/lib/health/sentinel-runs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSiteUrl } from '@/lib/site-url'
 import { socialWatchdog } from '@/lib/social/publish-run'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -27,7 +28,7 @@ export const maxDuration = 60
  *   ?drill=<id>   - force one check to fail to prove the alert path lands.
  *                   <id> ∈ payment|database|email|storage|maps|ai|push|pages|ssl|env|all
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -94,3 +95,6 @@ export async function GET(request: NextRequest) {
     { status: httpStatus },
   )
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('health-sentinel', handleGET)

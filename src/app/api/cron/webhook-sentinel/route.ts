@@ -3,6 +3,7 @@ import { requireCronAuth } from '@/lib/cron/auth'
 import { sendEmail } from '@/lib/email/send'
 import { alertDestination } from '@/lib/env/destinations'
 import { getSiteUrl } from '@/lib/site-url'
+import { withCronRun } from '@/lib/ops/cron-run'
 import {
   selfProbe,
   driftWatchdog,
@@ -34,7 +35,7 @@ export const runtime = 'nodejs'
 
 const ALERT_TO = () => alertDestination()
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -83,3 +84,6 @@ export async function GET(request: NextRequest) {
   const status = failures.length === 0 ? 200 : 503
   return NextResponse.json({ ok: failures.length === 0, deployment, checks, alerted }, { status })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('webhook-sentinel', handleGET)

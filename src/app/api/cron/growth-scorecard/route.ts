@@ -3,6 +3,7 @@ import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { captureException } from '@/lib/observability/sentry'
 import planJson from '../../../../../growth/plan.json'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic'
  * same day replaces that day's row. Scheduled at 00:15 UTC in vercel.json: 11:15 in Melbourne while daylight saving
  * lasts, 10:15 after it ends, both before the founder's 11:40 email. Sends nothing. Protected by CRON_SECRET.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
   try {
@@ -27,3 +28,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('growth-scorecard', handleGET)

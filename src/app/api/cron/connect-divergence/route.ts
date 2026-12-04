@@ -6,6 +6,7 @@ import { sendEmail } from '@/lib/email/send'
 import { alertDestination } from '@/lib/env/destinations'
 import { getSiteUrl } from '@/lib/site-url'
 import { scanConnectDivergence, describeDivergence } from '@/lib/stripe/connect-divergence'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -135,3 +136,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     { status: red ? 503 : 200 },
   )
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('connect-divergence', handleGET)

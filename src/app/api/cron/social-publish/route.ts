@@ -27,6 +27,7 @@ import { switchOffByCode, switchTrips, type PolicyHour } from '@/lib/social/poli
 import { PREFLIGHT_HOUR, runPreflight } from '@/lib/social/preflight'
 import { planAsOf } from '@/lib/social/plan-for'
 import { makeCarouselsNow, makeStoriesNow, moveStudioNow, preflightStudioNow } from '@/lib/social/carousel-wiring'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,7 +51,7 @@ function melbourneHour(now: Date): number {
  * src/lib/social/meta-publisher.ts) is passed in once Lawal's script has written the five META_ names; until then, with
  * the switch on, a due piece is held with "no publisher is connected", never sent another way. Route B (Blotato, Lawal's yes of 15 November 2026) is used when our own app is not connected (meta-wiring.ts socialPublisherFromEnv).
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -567,3 +568,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'social publish failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('social-publish', handleGET)

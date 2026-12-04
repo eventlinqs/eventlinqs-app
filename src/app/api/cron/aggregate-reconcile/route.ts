@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { applyRateLimit } from '@/lib/rate-limit/middleware'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -62,7 +63,7 @@ export const dynamic = 'force-dynamic'
  * answers "no drift" because it could not look is worse than one that does not
  * run, because the first one is believed.
  */
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -169,3 +170,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     note: 'This route reports and never repairs. See scripts/lib/stored-aggregates.mjs for what maintains each figure and what was ruled about it.',
   })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('aggregate-reconcile', handleGET)

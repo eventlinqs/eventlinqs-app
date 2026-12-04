@@ -3,6 +3,7 @@ import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { politeLinkDeps, runLinkCheck } from '@/lib/events/link-check-run'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
  * back only what the page itself says: gone, sold out, not yet or on sale, and its price. Protected by CRON_SECRET, as
  * every cron route is.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
   // THE TIMETABLE'S VERIFY PHASE, MEASURED (the PM's 04:51 of 20 November 2026: verify, 04:20 to 04:40, had no row,
@@ -37,3 +38,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('booking-link-check', handleGET)

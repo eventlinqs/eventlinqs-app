@@ -7,6 +7,7 @@ import { getSiteUrl } from '@/lib/site-url'
 import { getSupabaseAnonKey, getSupabaseUrl } from '@/lib/supabase/env'
 import { RENDERABLE_PROVIDERS } from '@/lib/auth/providers'
 import { shouldSendTransportProbe, TRANSPORT_PROBE_UTC_HOUR } from '@/lib/cron/transport-probe-schedule'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 
@@ -427,7 +428,7 @@ async function checkSupabaseSmtp(): Promise<CheckResult> {
 
 // ---------------------------------------------------------------------------
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -503,3 +504,6 @@ export async function GET(request: NextRequest) {
     { status: failures.length === 0 ? 200 : 503 },
   )
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('auth-sentinel', handleGET)

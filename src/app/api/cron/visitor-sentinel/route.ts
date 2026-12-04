@@ -6,6 +6,7 @@ import { politeLinkDeps, runLinkCheck } from '@/lib/events/link-check-run'
 import { recordSentinelRun } from '@/lib/health/sentinel-runs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSiteUrl } from '@/lib/site-url'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -19,7 +20,7 @@ export const maxDuration = 300
  *
  *   ?dry=1   judge and report, send nothing.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
   const dry = request.nextUrl.searchParams.get('dry') === '1'
@@ -59,3 +60,6 @@ export async function GET(request: NextRequest) {
     { status: failing.length === 0 ? 200 : 503 },
   )
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('visitor-sentinel', handleGET)
