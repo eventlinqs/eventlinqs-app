@@ -5,6 +5,7 @@ import { requireCronAuth } from '@/lib/cron/auth'
 import { publishScheduledEvents } from '@/lib/events/publish-scheduled'
 import { revalidateEventSurfacesFromRouteHandlerById } from '@/lib/events/revalidate-event'
 import { purgeSurfacesOfNightsEnding } from '@/lib/events/ending-purge'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,7 +27,7 @@ export const dynamic = 'force-dynamic'
  *
  * ?dry_run=1 reports what WOULD publish and changes nothing.
  */
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -123,3 +124,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   return NextResponse.json({ ok: true, ...summary, ending })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('publish-scheduled', handleGET)

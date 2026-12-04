@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { recordClosedSlots } from '@/lib/ledger/adapter'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic'
  * writes nothing. Bounded per run, so a backlog is worked through over several
  * ticks rather than in one request that times out.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -33,3 +34,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'slot close failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('slot-close', handleGET)

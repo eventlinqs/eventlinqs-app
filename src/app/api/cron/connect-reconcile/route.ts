@@ -3,6 +3,7 @@ import { requireCronAuth } from '@/lib/cron/auth'
 import { applyRateLimit } from '@/lib/rate-limit/middleware'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { reconcileConnectedAccount } from '@/lib/stripe/reconcile-connect'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,7 +35,7 @@ export const dynamic = 'force-dynamic'
  * Nothing here touches a charge, a payout, a fee or a refund. It mirrors the derived
  * Stripe-state columns and nothing else.
  */
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -120,3 +121,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     correctedOrganisations: changed,
   })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('connect-reconcile', handleGET)

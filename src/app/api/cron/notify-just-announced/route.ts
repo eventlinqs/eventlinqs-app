@@ -5,6 +5,7 @@ import { getSiteUrl } from '@/lib/site-url'
 import { dispatchAlert } from '@/lib/notifications/dispatch'
 import { ReadFailed } from '@/lib/supabase/read-or-throw'
 import { isFeatureEnabled } from '@/lib/flags/broadcast'
+import { withCronRun } from '@/lib/ops/cron-run'
 import {
   findUnreachableUsers,
   readAlreadyAlerted,
@@ -47,7 +48,7 @@ const MAX_DISPATCHES = 1000
  * directions, is: EVERY FOLLOWER IS EVENTUALLY ALERTED, however many there are,
  * however the cap falls, and whoever is sitting in front of them.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -208,3 +209,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('notify-just-announced', handleGET)

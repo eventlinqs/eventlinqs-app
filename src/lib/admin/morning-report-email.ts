@@ -29,6 +29,11 @@ export function morningReportEmail(
     readonly scoreboard?: string
     /** Every morning: dead booking links healed, held, or not decided by the visitor sentinel (src/lib/health/dead-link-line.ts). */
     readonly deadLinks?: string
+    /**
+     * Every morning: every scheduled job's due runs against its recorded runs, classified (src/lib/ops/job-checklist.ts;
+     * the founder directive of 5 December 2026, section 19). A read that failed arrives as its reason in `summary`.
+     */
+    readonly jobs?: { readonly summary: string; readonly attention: readonly string[]; readonly quiet: string }
   },
 ): { subject: string; text: string; html: string } {
   const headline = report.allWell ? 'every area working, nothing waiting for you' : 'what needs your eye is first in each area below'
@@ -56,6 +61,9 @@ export function morningReportEmail(
     ...(when.answers ? [`How fast we answered last week: ${when.answers}`, ''] : []),
     ...(when.scoreboard ? [`Yesterday's wins: ${when.scoreboard}`, ''] : []),
     ...(when.deadLinks ? [`System, booking links: ${when.deadLinks}`, ''] : []),
+    ...(when.jobs
+      ? [`Every scheduled job: ${when.jobs.summary}`, ...when.jobs.attention.map((l) => `   ${l}`), ...(when.jobs.quiet ? [`   ${when.jobs.quiet}`] : []), '']
+      : []),
     ...(when.floor ? [`First letters: ${when.floor}`, ''] : []),
     ...(when.nextActions ? [`Next actions: ${when.nextActions}`, ''] : []),
     ...(when.perContact ? [`Messages per contact, last 7 days: ${when.perContact}`, ''] : []),
@@ -88,6 +96,11 @@ export function morningReportEmail(
     (when.answers ? `<p><strong>How fast we answered last week:</strong> ${escape(when.answers)}</p>` : '') +
     (when.scoreboard ? `<p><strong>Yesterday's wins:</strong> ${escape(when.scoreboard)}</p>` : '') +
     (when.deadLinks ? `<p><strong>System, booking links:</strong> ${escape(when.deadLinks)}</p>` : '') +
+    (when.jobs
+      ? `<p><strong>Every scheduled job:</strong> ${escape(when.jobs.summary)}</p>` +
+        (when.jobs.attention.length > 0 ? `<ul>${when.jobs.attention.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>` : '') +
+        (when.jobs.quiet ? `<p style="color:#666">${escape(when.jobs.quiet)}</p>` : '')
+      : '') +
     (when.floor ? `<p><strong>First letters:</strong> ${escape(when.floor)}</p>` : '') +
     (when.nextActions ? `<p><strong>Next actions:</strong> ${escape(when.nextActions)}</p>` : '') +
     (when.perContact ? `<p><strong>Messages per contact, last 7 days:</strong> ${escape(when.perContact)}</p>` : '') +

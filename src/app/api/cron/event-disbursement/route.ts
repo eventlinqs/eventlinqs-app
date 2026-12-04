@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getStripeClient } from '@/lib/payments/payout'
 import { getDefaultTransferGateway } from '@/lib/payments/gateway-factory'
 import { runEventDisbursements } from '@/lib/payments/event-transfer'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic'
  * is ample. Protected by CRON_SECRET (Vercel Cron sends it as
  * `Authorization: Bearer <CRON_SECRET>`), mirroring /api/cron/payout-holds-release.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -51,3 +52,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('event-disbursement', handleGET)

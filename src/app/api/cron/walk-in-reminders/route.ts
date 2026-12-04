@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { runReminderPasses } from '@/lib/walk-in/reminder-sends'
 import { reminderStore } from '@/lib/walk-in/reminder-store'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic'
  * Remind me's switch does not stop this run. Turning the switch off stops new
  * requests; it does not withdraw a message somebody already asked for.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -39,3 +40,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'walk-in reminders failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('walk-in-reminders', handleGET)

@@ -20,6 +20,8 @@ import { readFirstLetterFloor } from '@/lib/outreach/first-letter-floor'
 import { nextActionsLine, readNextActions } from '@/lib/ops/next-actions'
 import { readScoreboard } from '@/lib/ops/scoreboard'
 import { readDeadLinkLine } from '@/lib/health/dead-link-line'
+import { readJobChecklist } from '@/lib/ops/job-checklist-read'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -31,7 +33,7 @@ export const maxDuration = 60
  * so silence is never ambiguous: a MISSING heartbeat itself signals the monitor
  * is down. Cron-authed. `?dry=1` runs the checks without sending the email.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -106,7 +108,10 @@ export async function GET(request: NextRequest) {
       // EVERY MORNING, THE DEAD BOOKING LINKS THE SENTINEL HEALED, HELD OR COULD NOT DECIDE, said to the PM here, never
       // alarmed to Lawal as CRITICAL (the PM's 11:53 of 26 November 2026, item 2); a failed read is named in the line.
       const deadLinks = await readDeadLinkLine(db).catch((err: unknown) => `not read: ${err instanceof Error ? err.message : String(err)}`)
-      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks })
+      // EVERY MORNING, EVERY SCHEDULED JOB: due runs against recorded runs, classified (the founder directive of
+      // 5 December 2026, section 19; src/lib/ops/job-checklist.ts); a failed read is named, never a calm zero.
+      const jobs = await readJobChecklist(db, now).catch((err: unknown) => ({ summary: `not read: ${err instanceof Error ? err.message : String(err)}`, attention: [] as string[], quiet: '' }))
+      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks, jobs })
       const sentReport = await sendEmail({ to: founderDestination(), ...email, messageType: 'platform_morning_report', recipientRole: 'platform_owner' })
       reportId = sentReport.id
       report = 'sent'
@@ -120,3 +125,6 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({ ok: status !== 'critical', status, sent, report, dry, checkedAt: new Date().toISOString(), checks: results })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('health-heartbeat', handleGET)

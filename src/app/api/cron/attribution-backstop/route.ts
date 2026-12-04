@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { healUnrecordedOrders } from '@/lib/attribution/backstop'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic'
  * "nothing to heal" because it could not reach the database hides exactly the
  * thing it exists to find, and what it hides is a gap in an invoice.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -52,3 +53,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'attribution backstop failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('attribution-backstop', handleGET)

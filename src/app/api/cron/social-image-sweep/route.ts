@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sweepWithdrawnImages } from '@/lib/social/store'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
  * type, with a decision saying so, so its earlier approval can never post it. A piece that has gone is never touched.
  * Writes campaign versions only; posts nothing and sends nothing.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -26,3 +27,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'image sweep failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('social-image-sweep', handleGET)

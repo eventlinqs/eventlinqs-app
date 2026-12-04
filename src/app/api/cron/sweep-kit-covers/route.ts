@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 
@@ -33,7 +34,7 @@ const MAX_AGE_DAYS = 31
 /** Supabase Storage list() caps at 100 by default; page explicitly. */
 const PAGE = 100
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -95,3 +96,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     failures: failures.length,
   })
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('sweep-kit-covers', handleGET)

@@ -9,6 +9,7 @@ import {
   describeSettlementFindings,
 } from '@/lib/payments/platform-settlement-reconcile'
 import { listSettledPlatformCharges } from '@/lib/stripe/settled-charges'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -45,7 +46,7 @@ export const dynamic = 'force-dynamic'
 
 const ALERT_TO = () => alertDestination()
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -125,3 +126,6 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('platform-settlement-reconcile', handleGET)

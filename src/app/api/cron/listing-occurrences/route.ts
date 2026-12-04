@@ -9,6 +9,7 @@ import { notifyIndexNow } from '@/lib/seo/indexnow'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { reverifyNights } from '@/lib/listings/reverify-run'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +36,7 @@ const RUN_BUDGET_MS = (maxDuration - 60) * 1000
  * DAILY, because a night is a calendar fact: the window moves one day at a
  * time, and an import (which writes nights) is followed by a run of its own.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -136,3 +137,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'listing occurrences failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('listing-occurrences', handleGET)

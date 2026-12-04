@@ -1418,6 +1418,39 @@ export type Database = {
           },
         ]
       }
+      cron_runs: {
+        Row: {
+          created_at: string
+          ended_at: string
+          http_status: number
+          id: string
+          job: string
+          ok: boolean
+          started_at: string
+          summary: string
+        }
+        Insert: {
+          created_at?: string
+          ended_at: string
+          http_status: number
+          id?: string
+          job: string
+          ok: boolean
+          started_at: string
+          summary: string
+        }
+        Update: {
+          created_at?: string
+          ended_at?: string
+          http_status?: number
+          id?: string
+          job?: string
+          ok?: boolean
+          started_at?: string
+          summary?: string
+        }
+        Relationships: []
+      }
       digest_sends: {
         Row: {
           audience_count: number

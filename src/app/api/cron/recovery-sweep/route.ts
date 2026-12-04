@@ -4,6 +4,7 @@ import { sweepAbandonedCheckouts } from '@/lib/fillrate/engine'
 import { eventLinqsLinks } from '@/lib/recovery/links'
 import { syncConsentStopsIntoRecovery } from '@/lib/recovery/consent-stops'
 import { sendingRates } from '@/lib/fillrate/rates'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export const dynamic = 'force-dynamic'
  * rather than configured, and the answer is reported in the response so a run
  * that sent nothing says why.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -68,3 +69,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'recovery sweep failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('recovery-sweep', handleGET)

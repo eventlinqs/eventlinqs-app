@@ -23,6 +23,7 @@ import { draftTheSpotlight } from '@/lib/social/three-posts'
 import { basisPoolStore, POOL_HOUR, POOL_MINUTE_FROM, POOL_TARGET, poolCapFor, poolCapForNeed, poolLine, runBasisPool, weekFirstLetters, type PoolOutcome } from '@/lib/outreach/basis-pool'
 import { readAcqPool } from '@/lib/outreach/acq-pool'
 import { engineRecheckStore, recheckUnticked } from '@/lib/outreach/engine-recheck'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 /**
  * THE OUTREACH RUN, EVERY 15 MINUTES (window 6, 28 October 2026; the engine plan's FULL AUTOMATION).
@@ -50,7 +51,7 @@ const DNS_EVERY_MS = 6 * 3_600_000
 const INBOX_LOOKBACK_MS = 2 * 86_400_000
 const RUN = 'cron/outreach-run'
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -298,3 +299,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'outreach run failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('outreach-run', handleGET)

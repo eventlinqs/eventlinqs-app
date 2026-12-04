@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { promoteWaitlist } from '@/lib/waitlist/promote'
 import { requestTicketRefund } from '@/lib/payments/refund-service'
 import { captureException } from '@/lib/observability/sentry'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +49,7 @@ export const dynamic = 'force-dynamic'
  *
  * Protected by CRON_SECRET to prevent public triggering.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -190,3 +191,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('squad-expire', handleGET)

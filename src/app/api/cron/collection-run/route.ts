@@ -11,6 +11,7 @@ import { walkHolds, type WalkOutcome } from '@/lib/listings/hold-walk-run'
 import { closeFalseChanges } from '@/lib/listings/false-changes'
 import { collectionDeadline, scoutMayStart, scoutSkippedLine } from '@/lib/listings/collect-budget'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,7 @@ const melbourneHour = (at: Date) =>
  * Event data. A high confidence find from a partner's own verified feed is accepted by the partner rule; everything
  * else waits on /admin/collected. Every source's run is logged (listing_source_runs).
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
   // THE TIMETABLE'S COLLECT PHASE, MEASURED ON ITS OWN READ (the PM's 04:51 of 20 November 2026: the 03:25 run read its
@@ -147,3 +148,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'collection run failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('collection-run', handleGET)

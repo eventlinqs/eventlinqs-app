@@ -5,6 +5,7 @@ import { runCollection } from '@/lib/listings/collect-run'
 import { collectionStore } from '@/lib/listings/collect-store'
 import { huntDay, type HuntCityLog } from '@/lib/listings/headline-hunt-day'
 import { HUNT_PAGE_CAP, huntOrder } from '@/lib/listings/headline-hunt'
+import { withCronRun } from '@/lib/ops/cron-run'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,7 @@ const RUN_BUDGET_MS = (maxDuration - 60) * 1000
  * page a second, a stop at 403 or 429), lists a new night each states at its own venue (the hunt's rule), and logs, per
  * city, the new big events found and every upcoming night by tier (law 18).
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
@@ -47,3 +48,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'the big event hunt failed' }, { status: 500 })
   }
 }
+
+/** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */
+export const GET = withCronRun('big-event-hunt', handleGET)
