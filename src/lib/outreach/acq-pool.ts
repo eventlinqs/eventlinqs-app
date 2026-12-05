@@ -10,7 +10,7 @@ import { ACQ_GUIDE_CITIES } from './acq-target'
  *
  * The target is law 38's: at least ten qualified first contacts with organisers a business day, ACQ-FIRST only. The pool is every
  * real organiser (never the platform's own listings organisation, never a test organiser) in the four guide cities Lawal
- * named on 18 November (11:27), with an email contact whose consent basis is recorded, never yet sent a letter of any kind
+ * named on 18 November (11:27), or with no city on record (row 90: city is optional), with an email contact whose consent basis is recorded, never yet sent a letter of any kind
  * on any contact. Read from production rows; it writes nothing. On 20 November 2026 it was seven (read by hand at 08:32).
  */
 type Db = SupabaseClient<Database>
@@ -39,5 +39,7 @@ export async function readAcqPool(db: Db, now: Date): Promise<number> {
   const rows = await db.from('organisers').select('id, found_on, organisation_id').in('id', never)
   if (rows.error) throw new Error(`the organisers: ${rows.error.message}`)
   const cities = await organiserCitySlugs(db, rows.data ?? [], now)
-  return (rows.data ?? []).filter((o) => ACQ_GUIDE_CITIES.includes(cities.get(o.id) ?? '')).length
+  // The general letter's own cohort (./planner.ts): a guide city, or no city on record (row 90, Lawal's 23:55 of 5
+  // December 2026: city is optional); a known city outside the four is outside it.
+  return (rows.data ?? []).filter((o) => (cities.has(o.id) ? ACQ_GUIDE_CITIES.includes(cities.get(o.id) ?? '') : true)).length
 }

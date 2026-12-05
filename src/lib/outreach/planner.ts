@@ -323,12 +323,18 @@ export async function planPlays(db: Admin, deps: { now: Date; origin: string; ac
         )
         const real = (rows.data ?? []).filter((o) => !platform.has(o.id) && !named.has(o.id))
         const cities = await organiserCitySlugs(db, real, deps.now)
-        allowed = new Set(real.filter((o) => cohortCities.includes(cities.get(o.id) ?? '')).map((o) => o.id))
+        // A CITY NOBODY RECORDED IS NOT A REFUSAL (row 90; Lawal's 23:55 of 5 December 2026: city is optional): under the
+        // general letter, an organiser no road places is written to without the city's words (./letter-fields.ts), its
+        // window in Melbourne. A play that names its own cities keeps them as its definition, and a known city outside the
+        // four guide cities stays outside the general letter.
+        const cityOptional = general && !(rule.cities && rule.cities.length > 0)
+        allowed = new Set(real.filter((o) => (cities.has(o.id) ? cohortCities.includes(cities.get(o.id) ?? '') : cityOptional)).map((o) => o.id))
         for (const o of rows.data ?? []) {
           if (platform.has(o.id)) outside.set(o.id, SKIP.platform)
           else if (named.has(o.id)) outside.set(o.id, SKIP.named)
+          else if (allowed.has(o.id)) continue
           else if (!cities.has(o.id)) outside.set(o.id, SKIP.noCity)
-          else if (!allowed.has(o.id)) outside.set(o.id, `${SKIP.otherCity} (${cities.get(o.id)})`)
+          else outside.set(o.id, `${SKIP.otherCity} (${cities.get(o.id)})`)
         }
       }
       const seenOrganiser = new Set<string>()

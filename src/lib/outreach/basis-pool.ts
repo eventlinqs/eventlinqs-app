@@ -52,7 +52,7 @@ export const RELEVANCE =
  * cityKnown: placed in any city by those roads. One without is read for the city its own pages print, even when it already
  * holds an address (the PM's 10:30 of 22 November 2026, (a): seven organisers with an address had no city that morning).
  */
-export type PoolCandidate = { id: string; name: string; website: string; known: string[]; inGuideCity?: boolean; cityKnown?: boolean }
+export type PoolCandidate = { id: string; name: string; website: string; known: string[]; inGuideCity?: boolean; cityKnown?: boolean; eventsSeenOn?: string | null }
 
 /**
  * THE FOUR GUIDE CITIES FIRST (the PM's 00:59 of 21 November 2026, item 3; law 38): organisers placed in Melbourne,
@@ -74,6 +74,7 @@ export interface PoolStore {
     day: string
     pageHtml?: string
     inGuideCity?: boolean
+    eventsSeenOn?: string | null
     kind?: 'own domain' | 'free mail'
     quote?: string
   }): Promise<boolean>
@@ -143,12 +144,15 @@ export async function runBasisPool(
       if (place && (await store.recordCity({ organiserId: o.id, place, day }))) placed = `; placed in ${place.city} by its own page`
     }
     const inGuideCity = o.inGuideCity === true || (place !== null && ACQ_GUIDE_CITIES.includes(place.city))
+    // No city by any road nor its own pages (row 90: city is optional): the page it was found running events on is the
+    // engine's evidence that the letter is relevant to it. A city known outside the four guide cities gives none.
+    const eventsSeenOn = !inGuideCity && o.cityKnown !== true && place === null ? (o.eventsSeenOn ?? null) : null
 
     const { finds, refused: notTaken } = basisFinds({ name: o.name, website: o.website }, pages, o.known)
     let recorded = 0
     for (const f of finds) {
       const pageHtml = pages.find((p) => p.url === f.pageUrl)?.html
-      if (await store.record({ organiserId: o.id, address: f.address, pageUrl: f.pageUrl, day, pageHtml, inGuideCity, kind: f.kind, quote: f.quote })) recorded += 1
+      if (await store.record({ organiserId: o.id, address: f.address, pageUrl: f.pageUrl, day, pageHtml, inGuideCity, eventsSeenOn, kind: f.kind, quote: f.quote })) recorded += 1
     }
     return {
       organiser: o.name,
@@ -199,15 +203,18 @@ export async function weekFirstLetters(db: Db, now: Date): Promise<number> {
  * engine reads each organizer's page and saves a copy as evidence. You see each one in the morning report and can stop
  * any"). An address the pool takes already holds two of the three conditions (./basis-find.ts: published at the
  * organiser's own domain, on a page with no statement against messages); the third is that the organiser runs events in
- * its city (placed in a guide city by the pool count's own roads). With all three, the page as read is saved with its
+ * its city (placed in a guide city by the pool count's own roads), or, with no city on record (row 90, Lawal's 23:55 of 5
+ * December 2026: city is optional), runs events as the https page it was found on shows. With all three, the page as read is saved with its
  * sha256 (the database recomputes it, migration 20261121010002) and only then the contact is ticked, by the engine. Any
  * doubt leaves that one address unticked, held for a person, and never stops the night's run.
  */
 export async function engineCheck(
   db: Db,
-  r: { organiserId: string; address: string; pageUrl: string; pageHtml?: string; inGuideCity?: boolean; kind?: 'own domain' | 'free mail'; quote?: string },
+  r: { organiserId: string; address: string; pageUrl: string; pageHtml?: string; inGuideCity?: boolean; eventsSeenOn?: string | null; kind?: 'own domain' | 'free mail'; quote?: string },
 ): Promise<'checked' | 'left'> {
-  if (!r.inGuideCity || !r.pageHtml || !/^https:\/\//i.test(r.pageUrl)) return 'left'
+  // Relevance: a guide city by a road, or, with no city on record, the https page it was found running events on (row 90).
+  const eventsSeenOn = !r.inGuideCity && r.eventsSeenOn && /^https:\/\/\S+$/i.test(r.eventsSeenOn) ? r.eventsSeenOn : null
+  if ((!r.inGuideCity && !eventsSeenOn) || !r.pageHtml || !/^https:\/\//i.test(r.pageUrl)) return 'left'
   try {
     const contact = await db.from('organiser_contacts').select('id').eq('channel', 'email').eq('address', r.address).eq('organiser_id', r.organiserId).maybeSingle()
     if (contact.error || !contact.data) return 'left'
@@ -220,10 +227,12 @@ export async function engineCheck(
       checked_by: 'engine',
       // 'address_on_own_site': published on the organiser's own site (the page is theirs), whether the address is at its own
       // domain or a free mail provider (address_kind); the words that publish it are quoted, and the time is checked_at.
+      // The third condition as it was met: in a guide city, or (no city on record) running events on the page it was found
+      // on; the database holds one or the other (migration 20261206010001).
       verdict: {
         address_on_own_site: true,
         no_statement_against_messages: true,
-        runs_events_in_its_city: true,
+        ...(r.inGuideCity ? { runs_events_in_its_city: true } : { runs_events: true, events_seen_on: eventsSeenOn, city: null }),
         address_kind: r.kind ?? 'own domain',
         quote: (r.quote ?? '').slice(0, 300),
       },
@@ -259,9 +268,14 @@ export function basisPoolStore(db: Db, recordedBy: string): PoolStore {
         byOrganiser.set(c.organiser_id as string, list)
       }
       const withSite = organisers.filter((o) => /^https:\/\//i.test(String(o.website_url)) && domainOf(String(o.website_url)))
-      // Each one's city by organiser-city.ts's roads; a failed read places none, and the night reads as before.
+      // Each one's city by organiser-city.ts's roads; a failed read places none, and the night reads as before, except that
+      // an unread city is never taken for no city: nobody is checked on the page they were found on (unknown is not zero).
+      let citiesRead = true
       const cities = await organiserCitySlugs(db, withSite.map((o) => ({ id: o.id, found_on: o.found_on ?? null, organisation_id: o.organisation_id ?? null })), new Date()).catch(
-        () => new Map<string, string>(),
+        () => {
+          citiesRead = false
+          return new Map<string, string>()
+        },
       )
       // Read: every organiser with no address held on a basis yet, and every one no road has placed (for its own pages' city).
       const open = withSite.filter((o) => !(byOrganiser.get(o.id) ?? []).some((c) => c.basis !== 'none') || !cities.has(o.id))
@@ -271,7 +285,8 @@ export function basisPoolStore(db: Db, recordedBy: string): PoolStore {
         website: String(o.website_url).trim(),
         known: (byOrganiser.get(o.id) ?? []).map((c) => c.address),
         inGuideCity: ACQ_GUIDE_CITIES.includes(cities.get(o.id) ?? ''),
-        cityKnown: cities.has(o.id),
+        cityKnown: citiesRead ? cities.has(o.id) : undefined,
+        eventsSeenOn: citiesRead && !cities.has(o.id) && o.found_on && /^https:\/\/\S+$/i.test(String(o.found_on)) ? String(o.found_on) : null,
       }))
     },
 

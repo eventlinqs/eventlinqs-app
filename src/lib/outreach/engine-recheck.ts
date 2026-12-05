@@ -31,6 +31,10 @@ export type UntickedContact = {
   readonly address: string
   readonly pageUrl: string
   readonly inGuideCity: boolean
+  /** Whether any road placed the organiser in a city at all (a guide city or another). */
+  readonly cityKnown?: boolean
+  /** The https page the organiser was found running events on (organisers.found_on), the relevance evidence when no city is known. */
+  readonly eventsSeenOn?: string | null
 }
 
 export type RecheckOutcome = { readonly contactId: string; readonly address: string; readonly outcome: string }
@@ -38,7 +42,7 @@ export type RecheckOutcome = { readonly contactId: string; readonly address: str
 export interface RecheckStore {
   unticked(): Promise<UntickedContact[]>
   /** The engine's check with the page as read: 'checked' once the copy is saved and the contact ticked. */
-  check(r: { organiserId: string; address: string; pageUrl: string; pageHtml: string; inGuideCity: boolean; kind: 'own domain' | 'free mail'; quote: string }): Promise<'checked' | 'left'>
+  check(r: { organiserId: string; address: string; pageUrl: string; pageHtml: string; inGuideCity: boolean; eventsSeenOn?: string | null; kind: 'own domain' | 'free mail'; quote: string }): Promise<'checked' | 'left'>
   /** The reason the engine could not clear it, or that it did, with the day. */
   note(contactId: string, note: string, day: string): Promise<void>
 }
@@ -67,7 +71,13 @@ export function recheckRefusal(c: UntickedContact, html: string): string | null 
   const kind = site ? addressKind(c.address, site) : FREE_MAIL.has(domain) ? 'free mail' : null
   if (kind === null) return 'the organiser has no website on record to judge the address against'
   if (kind === 'another domain') return `another organisation's domain (${domain}), not theirs`
-  if (!c.inGuideCity) return 'no road places the organiser in a guide city yet'
+  // THE THIRD CONDITION, THAT THE LETTER IS RELEVANT TO THEM: they run events. In a guide city by a road, as before; with no
+  // city on record (row 90, Lawal's 23:55 of 5 December 2026: city is optional, never a refusal), by the page they were
+  // found running events on. A known city outside the four guide cities is outside the general letter's cohort.
+  if (!c.inGuideCity) {
+    if (c.cityKnown === true) return 'its city is outside the four guide cities the general letter serves'
+    if (!c.eventsSeenOn || !/^https:\/\/\S+$/i.test(c.eventsSeenOn)) return 'no road places the organiser in a city, and no page on record shows the events it runs'
+  }
   return null
 }
 
@@ -129,7 +139,7 @@ async function readOne(store: RecheckStore, fetcher: Fetcher, c: UntickedContact
   if (refusal) return refusal
   const site = c.website ? domainOf(c.website) : null
   const kind = site ? (addressKind(c.address, site) as 'own domain' | 'free mail') : 'free mail'
-  const checked = await store.check({ organiserId: c.organiserId, address: c.address, pageUrl: c.pageUrl, pageHtml: page.html, inGuideCity: c.inGuideCity, kind, quote: quoteFor(words(page.html), c.address) })
+  const checked = await store.check({ organiserId: c.organiserId, address: c.address, pageUrl: c.pageUrl, pageHtml: page.html, inGuideCity: c.inGuideCity, eventsSeenOn: c.inGuideCity ? null : (c.eventsSeenOn ?? null), kind, quote: quoteFor(words(page.html), c.address) })
   return checked === 'checked' ? 'checked' : 'the page copy or the tick could not be saved'
 }
 
@@ -164,7 +174,11 @@ export function engineRecheckStore(db: Db): RecheckStore {
         db,
         rows.map((r) => ({ id: r.organiser_id, found_on: r.organisers?.found_on ?? null, organisation_id: r.organisers?.organisation_id ?? null })),
         new Date(),
-      ).catch(() => new Map<string, string>())
+      ).catch((error: unknown) => {
+        // An unread city is never read as no city (Lawal's 21:37 of 5 December 2026, section 18: unknown is not zero):
+        // the turn says why, and the next turn reads again.
+        throw new Error(`the organisers' cities could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      })
       return rows.map((r) => ({
         contactId: r.id,
         organiserId: r.organiser_id,
@@ -172,6 +186,8 @@ export function engineRecheckStore(db: Db): RecheckStore {
         address: String(r.address).toLowerCase(),
         pageUrl: r.published_on_url,
         inGuideCity: ACQ_GUIDE_CITIES.includes(cities.get(r.organiser_id) ?? ''),
+        cityKnown: cities.has(r.organiser_id),
+        eventsSeenOn: r.organisers?.found_on && /^https:\/\/\S+$/i.test(r.organisers.found_on) ? r.organisers.found_on : null,
       }))
     },
     check(r) {
