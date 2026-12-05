@@ -78,7 +78,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: lighthouse-${{ github.ref }}
+  group: lighthouse-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 # DRAFTS ARE NOT AUDITED (close-out C2.2, 5 September 2026). The same gate runs

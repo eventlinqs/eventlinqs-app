@@ -66,6 +66,7 @@ import { COMMUNITY_TO_TAGS } from '../../src/lib/communities/tag-bridge.ts'
 import { sitemapFootprint, laneFixturesStillPublished } from './lib/sitemap-footprint.mjs'
 import { answerTheCookieBanner as answerTheBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 /*
  * THE CONSENT BANNER. One shared implementation (scripts/verify/lib/cookie-banner.mjs),
@@ -126,7 +127,8 @@ const fixture = {
   eventId: null,
   eventSlug: null,
   tierId: null,
-  adminId: null,
+  // One owner per width (step 10): an enrolled admin's next sign-in asks for a code, so each context has its own.
+  adminIds: [],
   citySlug: null,
   categorySlug: null,
   coverImageUrl: null,
@@ -240,17 +242,23 @@ async function buildFixture() {
     .single()
   if (tier.error) throw new Error(`create tier: ${tier.error.message}`)
   fixture.tierId = tier.data.id
+}
 
-  const admin = await db.auth.admin.createUser({
-    email: `${LANE}-admin@eventlinqs.test`,
-    password: adminPassword,
-    email_confirm: true,
-  })
+/**
+ * The owner for one width, made when step 10 reaches it and recorded for the teardown before anything else can
+ * fail. Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and /admin/audience sends it back there,
+ * so lib/enrolled-admin.mjs enrols it through the real form.
+ */
+async function makeOwner(label) {
+  const email = `${LANE}-admin-${label}@eventlinqs.test`
+  const admin = await db.auth.admin.createUser({ email, password: adminPassword, email_confirm: true })
   if (admin.error) throw new Error(`create admin: ${admin.error.message}`)
-  fixture.adminId = admin.data.user.id
-  await db.from('profiles').upsert({ id: fixture.adminId, email: `${LANE}-admin@eventlinqs.test`, full_name: 'Lane B GA1v3 Owner' })
-  const staff = await db.from('admin_users').insert({ id: fixture.adminId, role: 'super_admin', display_name: 'Lane B GA1v3 Owner' })
+  const id = admin.data.user.id
+  fixture.adminIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B GA1v3 Owner' })
+  const staff = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B GA1v3 Owner' })
   if (staff.error) throw new Error(`admin_users insert: ${staff.error.message}`)
+  return { email, password: adminPassword }
 }
 
 /* ------------------------------------------------------------------ teardown */
@@ -278,9 +286,9 @@ async function teardown() {
     await db.from('events').delete().eq('id', fixture.eventId)
   }
   if (fixture.organisationId) await db.from('organisations').delete().eq('id', fixture.organisationId)
-  if (fixture.adminId) {
-    await db.from('admin_users').delete().eq('id', fixture.adminId)
-    await tearDownAccountOrFailTheRun(db, fixture.adminId)
+  for (const id of fixture.adminIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await tearDownAccountOrFailTheRun(db, id)
   }
   if (fixture.ownerId) await tearDownAccountOrFailTheRun(db, fixture.ownerId)
 }
@@ -799,16 +807,11 @@ async function run() {
       }
 
       /* ---- step 10: the admin view -------------------------------------- */
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-      await page.waitForTimeout(1500)
+      // The banner was answered in this context when the ticket was bought (its choice is a cookie), so the sign-in
+      // form is not covered; it is answered again after, as before, in case the admin shell asks.
+      const ownerIn = await signInEnrolledAdmin(page, BASE, await makeOwner(vp.label))
+      check(`${vp.label}.admin.owner-signed-in-and-enrolled`, ownerIn.ok, `${ownerIn.detail} (landed on ${ownerIn.landed})`)
       await answerTheCookieBanner(page)
-      await page.locator('input[name="email"]').fill(`${LANE}-admin@eventlinqs.test`)
-      await page.locator('input[name="password"]').fill(adminPassword)
-      await Promise.all([
-        page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-        page.locator('button[type="submit"]').first().click(),
-      ])
-      await page.waitForTimeout(3000)
 
       const readAudienceCount = async (query = '') => {
         await page.goto(`${BASE}/admin/audience${query}`, { waitUntil: 'domcontentloaded', timeout: 120000 })

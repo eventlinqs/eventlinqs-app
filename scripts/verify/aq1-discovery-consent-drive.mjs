@@ -57,6 +57,7 @@ import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { answerTheCookieBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = null
@@ -91,12 +92,10 @@ function check(name, ok, detail) {
 }
 
 const stamp = Date.now()
-const adminEmail = `lane-b-aq1-admin-${stamp}@eventlinqs.test`
-const adminPassword = `${randomUUID()}Aa1`
 const grantedBuyer = `lane-b-aq1-granted-${stamp}@eventlinqs.test`
 const declinedBuyer = `lane-b-aq1-declined-${stamp}@eventlinqs.test`
 
-let adminId = null
+const adminIds = []
 let browser = null
 const reservationsSeen = new Set()
 
@@ -112,27 +111,35 @@ async function currentPlacement() {
   return data
 }
 
+/**
+ * A fresh admin for every browser context, recorded for the teardown before anything else can fail, and enrolled
+ * through the real two factor form. Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and
+ * /admin/audience sends it back there; lib/enrolled-admin.mjs completes enrolment as a person does, and an enrolled
+ * admin's next sign-in asks for a code, so a second context cannot reuse the first one's admin.
+ */
 async function signInAsAdmin(page) {
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await page.waitForTimeout(1200)
-  await answerTheCookieBanner(page)
-  await page.locator('input[name="email"]').fill(adminEmail)
-  await page.locator('input[name="password"]').fill(adminPassword)
-  await Promise.all([
-    page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-    page.locator('button[type="submit"]').first().click(),
-  ])
-  await page.waitForTimeout(2000)
+  const email = `lane-b-aq1-admin-${stamp}-${adminIds.length + 1}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
+  if (created.error) throw new Error(created.error.message)
+  const id = created.data.user.id
+  adminIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B AQ1' })
+  const staff = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B AQ1' })
+  if (staff.error) throw new Error(staff.error.message)
+
+  const signedIn = await signInEnrolledAdmin(page, BASE, { email, password })
   /*
    * ASSERT THE SIGN IN, AND PHOTOGRAPH IT WHEN IT FAILS. Without this the next
    * step times out at a control on a page that was never reached, and the
    * report names that control, which is an accusation against working code.
    */
-  if (/\/admin\/login/.test(page.url())) {
+  if (!signedIn.ok) {
     await page.screenshot({ path: join(out, 'admin-sign-in-refused.png'), fullPage: false })
     const said = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
-    throw new Error(`the admin sign in did not leave /admin/login. The page said: ${said}`)
+    throw new Error(`the admin could not sign in and enrol (${signedIn.detail}, at ${signedIn.landed}). The page said: ${said}`)
   }
+  await answerTheCookieBanner(page)
 }
 
 /**
@@ -295,21 +302,6 @@ try {
     event ? `${event.slug}, ${event.start_date.slice(0, 10)}, enumerated from the database and never guessed` : 'none found',
   )
   if (!event?.slug) throw new Error('no published future event with room')
-
-  const created = await db.auth.admin.createUser({
-    email: adminEmail,
-    password: adminPassword,
-    email_confirm: true,
-  })
-  if (created.error) throw new Error(created.error.message)
-  adminId = created.data.user.id
-  await db.from('profiles').upsert({ id: adminId, email: adminEmail, full_name: 'Lane B AQ1' })
-  const staff = await db.from('admin_users').insert({
-    id: adminId,
-    role: 'super_admin',
-    display_name: 'Lane B AQ1',
-  })
-  if (staff.error) throw new Error(staff.error.message)
 
   browser = await chromium.launch({ headless: true })
 
@@ -677,13 +669,13 @@ try {
     const { error } = await db.from('reservations').delete().eq('id', id)
     if (!error) reservationsRemoved += 1
   }
-  if (adminId) {
-    await db.from('admin_users').delete().eq('id', adminId)
-    await db.from('profiles').delete().eq('id', adminId)
-    await tearDownAccountOrFailTheRun(db, adminId)
+  for (const id of adminIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await db.from('profiles').delete().eq('id', id)
+    await tearDownAccountOrFailTheRun(db, id)
   }
   console.log(
-    `teardown.left-as-found  removed ${reservationsRemoved} unconverted reservation(s) and 1 admin; ` +
+    `teardown.left-as-found  removed ${reservationsRemoved} unconverted reservation(s) and ${adminIds.length} admin(s); ` +
       'kept the orders, their consent events and the two appended placement decisions, because an order ' +
       'is a money record and the placement log refuses DELETE by design',
   )

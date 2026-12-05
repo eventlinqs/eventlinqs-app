@@ -16,6 +16,7 @@ import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { answerTheCookieBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const BASE = process.env.LB_BASE_URL ?? 'http://localhost:3100'
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
@@ -72,16 +73,11 @@ try {
   browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
   const page = await context.newPage()
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await page.waitForTimeout(1200)
-  await answerTheCookieBanner(page)
-  await page.locator('input[name="email"]').fill(email)
-  await page.locator('input[name="password"]').fill(password)
-  await Promise.all([
-    page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-    page.locator('button[type="submit"]').first().click(),
-  ])
-  await page.waitForTimeout(2500)
+  // Since AUTH-03 an un-enrolled admin's sign-in opens only /admin/enrol-2fa, and /admin/matches would send it back
+  // there: the helper enrols it through the real form first, so the page read below is the matches page.
+  const signedIn = await signInEnrolledAdmin(page, BASE, { email, password })
+  console.log(`  signed in: ${signedIn.ok} (${signedIn.detail}; landed ${signedIn.landed})`)
+  if (!signedIn.ok) throw new Error(`the probe admin could not sign in and enrol: ${signedIn.detail}`)
 
   for (const [label, row] of [
     ['the soonest public event, certainly inside the picker', soon.data],

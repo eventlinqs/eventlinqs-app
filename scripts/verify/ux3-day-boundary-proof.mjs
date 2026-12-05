@@ -47,6 +47,7 @@ import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 import {
   PLATFORM_ORDER_ALERTS_PER_DAY,
   platformDayStart,
@@ -299,28 +300,23 @@ try {
   /* ------------------------------------------------------------------ *
    * PART C. The owner's screen, at all three widths.                    *
    * ------------------------------------------------------------------ */
-  const adminEmail = `ux3-dst-${Date.now().toString(36)}@eventlinqs.test`
-  const adminPassword = `${randomUUID()}Aa1`
-  let adminUserId = null
-  try {
-    const created = await db.auth.admin.createUser({
-      email: adminEmail,
-      password: adminPassword,
-      email_confirm: true,
-    })
+  // One admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's
+  // sign-in opens only /admin/enrol-2fa and /admin/notifications sends it back there; lib/enrolled-admin.mjs enrols
+  // it through the real form, and an enrolled admin's next sign-in asks for a code, so each context has its own.
+  const adminUserIds = []
+  const makeAdmin = async (label) => {
+    const email = `ux3-dst-${Date.now().toString(36)}-${label}@eventlinqs.test`
+    const password = `${randomUUID()}Aa1`
+    const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
     if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
-    adminUserId = created.data.user.id
-    await db.from('profiles').upsert({
-      id: adminUserId,
-      email: adminEmail,
-      full_name: 'Lane C Boundary Proof',
-      display_name: 'Lane C Boundary Proof',
-      is_verified: true,
-    })
-    const { error: auErr } = await db
-      .from('admin_users')
-      .insert({ id: adminUserId, role: 'super_admin', display_name: 'Lane C Boundary Proof' })
+    const id = created.data.user.id
+    adminUserIds.push(id)
+    await db.from('profiles').upsert({ id, email, full_name: 'Lane C Boundary Proof', display_name: 'Lane C Boundary Proof', is_verified: true })
+    const { error: auErr } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane C Boundary Proof' })
     if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
+    return { email, password }
+  }
+  try {
 
     browser = await chromium.launch()
     for (const vp of VIEWPORTS) {
@@ -331,34 +327,13 @@ try {
         hasTouch: vp.width < 1024,
       })
       const page = await ctx.newPage()
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-      await page.locator('input[name="email"]').fill(adminEmail)
-      await page.locator('input[name="password"]').fill(adminPassword)
-      const submit = page.locator('button[type="submit"]')
-      await submit.waitFor({ state: 'visible', timeout: 30000 })
-      await page.waitForFunction(
-        () => !document.querySelector('button[type="submit"]')?.disabled,
-        undefined,
-        { timeout: 30000 },
-      )
-      await submit.click()
-      await Promise.race([
-        page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-        page
-          .waitForFunction(
-            () =>
-              [...document.querySelectorAll('[role=alert]')].some(
-                (e) => (e.textContent ?? '').trim().length > 0,
-              ),
-            undefined,
-            { timeout: 60000 },
-          )
-          .catch(() => {}),
-      ])
-      if (new URL(page.url()).pathname.endsWith('/admin/login')) {
+      // The helper waits for the submit to hydrate and the form's client side move to finish, then completes
+      // enrolment through the real form; a refusal comes back as what the page said.
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+      if (!signedIn.ok) {
         const shown = await page.locator('[role=alert]').allInnerTexts().catch(() => [])
         await page.screenshot({ path: join(out, `admin-login-refused-${vp.label}.png`), fullPage: true })
-        check(`ux3.3.${vp.label}.login`, false, `admin sign-in refused: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
+        check(`ux3.3.${vp.label}.login`, false, `${signedIn.detail} at ${signedIn.landed}: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
         await ctx.close()
         continue
       }
@@ -391,9 +366,9 @@ try {
       await ctx.close()
     }
   } finally {
-    if (adminUserId) {
-      await db.from('admin_users').delete().eq('id', adminUserId)
-      await db.auth.admin.deleteUser(adminUserId).catch(() => {})
+    for (const id of adminUserIds) {
+      await db.from('admin_users').delete().eq('id', id)
+      await db.auth.admin.deleteUser(id).catch(() => {})
     }
   }
 } finally {

@@ -64,6 +64,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = 'C:/dev/EVIDENCE/VIEWPORT-WIDTH'
@@ -190,10 +191,26 @@ const MEASURE = `() => {
   return { iw, doc, body, escapees: unique.slice(0, 5), escapeeCount: escapees.length }
 }`
 
-let adminEmail = null
-let adminUserId = null
+// One admin per context, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's
+// sign-in opens only /admin/enrol-2fa and every strict admin route sends it back there, so without enrolment the
+// width measured would be the enrolment page's; lib/enrolled-admin.mjs enrols it through the real form, and an enrolled admin's next sign-in
+// asks for a code, so each context signs in an admin of its own.
+const adminUserIds = []
 let db = null
 let browser = null
+
+async function makeAdmin(label) {
+  const email = `lane-c-viewport-${Date.now().toString(36)}-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
+  if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
+  const id = created.data.user.id
+  adminUserIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane C viewport drive', display_name: 'Lane C viewport drive', is_verified: true })
+  const { error: auErr } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane C viewport drive' })
+  if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
+  return { email, password }
+}
 
 try {
   if (wantAdmin) {
@@ -202,23 +219,6 @@ try {
       process.exit(1)
     }
     db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
-    adminEmail = `lane-c-viewport-${Date.now().toString(36)}@eventlinqs.test`
-    const password = `${randomUUID()}Aa1`
-    const created = await db.auth.admin.createUser({ email: adminEmail, password, email_confirm: true })
-    if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
-    adminUserId = created.data.user.id
-    await db.from('profiles').upsert({
-      id: adminUserId,
-      email: adminEmail,
-      full_name: 'Lane C viewport drive',
-      display_name: 'Lane C viewport drive',
-      is_verified: true,
-    })
-    const { error: auErr } = await db
-      .from('admin_users')
-      .insert({ id: adminUserId, role: 'super_admin', display_name: 'Lane C viewport drive' })
-    if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
-    globalThis.__adminPassword = password
   }
 
   browser = await chromium.launch()
@@ -229,18 +229,9 @@ try {
     const page = await ctx.newPage()
 
     if (wantAdmin) {
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-      await page.locator('input[name="email"]').fill(adminEmail)
-      await page.locator('input[name="password"]').fill(globalThis.__adminPassword)
-      await page.waitForFunction(
-        () => !document.querySelector('button[type="submit"]')?.disabled,
-        undefined,
-        { timeout: 60000 },
-      )
-      await page.locator('button[type="submit"]').click()
-      await page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
-      if (new URL(page.url()).pathname.endsWith('/admin/login')) {
-        check(`${width}.login`, false, 'admin sign-in refused; no admin route was measured')
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(String(width)))
+      if (!signedIn.ok) {
+        check(`${width}.login`, false, `${signedIn.detail} at ${signedIn.landed}; no admin route was measured`)
         await ctx.close()
         continue
       }
@@ -287,12 +278,8 @@ try {
     })
     const page = await ctx.newPage()
     if (wantAdmin) {
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-      await page.locator('input[name="email"]').fill(adminEmail)
-      await page.locator('input[name="password"]').fill(globalThis.__adminPassword)
-      await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-      await page.locator('button[type="submit"]').click()
-      await page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin('shot390'))
+      check('mobile390.login', signedIn.ok, `${signedIn.detail} (landed on ${signedIn.landed})`)
     }
     for (const route of shots) {
       await page.goto(`${BASE}${route}`, { waitUntil: 'domcontentloaded', timeout: 180000 })
@@ -310,12 +297,14 @@ try {
   }
 } finally {
   if (browser) await browser.close().catch(() => {})
-  if (db && adminUserId) {
-    await db.from('admin_users').delete().eq('id', adminUserId)
-    await db.from('profiles').delete().eq('id', adminUserId)
-    await db.auth.admin.deleteUser(adminUserId).catch(() => {})
-    const { data: left } = await db.from('admin_users').select('id').eq('id', adminUserId)
-    check('cleanup.admin', (left ?? []).length === 0, `${(left ?? []).length} fixture admin row(s) left`)
+  if (db && adminUserIds.length > 0) {
+    for (const id of adminUserIds) {
+      await db.from('admin_users').delete().eq('id', id)
+      await db.from('profiles').delete().eq('id', id)
+      await db.auth.admin.deleteUser(id).catch(() => {})
+    }
+    const { data: left } = await db.from('admin_users').select('id').in('id', adminUserIds)
+    check('cleanup.admin', (left ?? []).length === 0, `${(left ?? []).length} of ${adminUserIds.length} fixture admin row(s) left`)
   }
 }
 

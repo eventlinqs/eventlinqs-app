@@ -17,7 +17,9 @@ export const CLASSIFICATIONS = ['CONFIRMED INCIDENT', 'CONFIRMED DEFECT', 'ARCHI
 export const STATUSES = ['OPEN', 'CORRECTION COMMITTED', 'QUALIFIED', 'VERIFIED IN PRODUCTION', 'RESOLVED']
 const QUALIFIED_RANK = STATUSES.indexOf('QUALIFIED')
 const PRODUCTION_RANK = STATUSES.indexOf('VERIFIED IN PRODUCTION')
-const PATH = /(?:^|[\s,(])((?:src|scripts|tests|supabase|docs|\.github)\/[\w./@()[\]-]+\.(?:ts|tsx|mjs|cjs|js|json|sql|sh|ps1|yml|yaml|md))/g
+// The extension must end the name (\b): an alternation stops at its first match, and `ts` before `tsx`, `js` before `json`
+// read tests/component/claim-link-on-listing.test.tsx as a .ts file that does not exist (lessons register row 81).
+const PATH = /(?:^|[\s,(])((?:src|scripts|tests|supabase|docs|\.github)\/[\w./@()[\]-]+\.(?:tsx|ts|mjs|cjs|json|js|sql|sh|ps1|yaml|yml|md)\b)/g
 
 /**
  * @typedef {{ number: number, classification: string | null, text: string, status: string | null, applies: string | null,

@@ -64,6 +64,7 @@ import { invalidateFeatureFlag, FEATURE_FLAG_CACHE_TTL_SECONDS } from '../../src
 import { sitemapFootprint, laneFixturesStillPublished } from './lib/sitemap-footprint.mjs'
 import { answerTheCookieBanner as answerTheBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 /*
  * THE CONSENT BANNER. One shared implementation (scripts/verify/lib/cookie-banner.mjs),
@@ -223,17 +224,16 @@ async function newAdminContext(browser, viewportOptions) {
   return browser.newContext({ ...viewportOptions, storageState: ADMIN_SESSION() })
 }
 
+/**
+ * The one sign-in, enrolled through the real two factor form. Since AUTH-03 a fresh admin's sign-in opens only
+ * /admin/enrol-2fa and /admin/matches sends it back there; lib/enrolled-admin.mjs completes enrolment as a person does,
+ * and the session it leaves carries the two factor proof, so the storage state saved from it opens every admin page in
+ * every context below.
+ */
 async function signInAsAdmin(page) {
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await page.waitForTimeout(1200)
+  const signedIn = await signInEnrolledAdmin(page, BASE, { email: `${LANE}-admin@eventlinqs.test`, password: adminPassword })
+  if (!signedIn.ok) throw new Error(`the GA2 admin could not sign in and enrol: ${signedIn.detail} (at ${signedIn.landed})`)
   await answerTheCookieBanner(page)
-  await page.locator('input[name="email"]').fill(`${LANE}-admin@eventlinqs.test`)
-  await page.locator('input[name="password"]').fill(adminPassword)
-  await Promise.all([
-    page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-    page.locator('button[type="submit"]').first().click(),
-  ])
-  await page.waitForTimeout(2500)
 }
 
 /**

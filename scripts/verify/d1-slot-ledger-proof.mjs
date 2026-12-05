@@ -66,6 +66,7 @@ import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
 import { MEASURE_VIEWPORT_FIT, judgeSurface } from './lib/viewport-fit.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const TAG = '[d1-proof]'
 const BASE = process.env.BASE ?? 'http://localhost:3311'
@@ -587,20 +588,11 @@ try {
     const adminCtx = await browser.newContext({ ...context, locale: 'en-AU' })
     const adminPage = await adminCtx.newPage()
     try {
-      await adminPage.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-      await adminPage.locator('input[name="email"]').fill(adminEmail)
-      await adminPage.locator('input[name="password"]').fill(adminPassword)
-      const submit = adminPage.locator('button[type="submit"]')
-      await submit.waitFor({ state: 'visible', timeout: 30_000 })
-      // The submit is disabled until hydration, deliberately, so no native GET
-      // can ever carry the password. Wait for it rather than racing it.
-      await adminPage
-        .waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 30_000 })
-        .catch(() => {})
-      await submit.click()
-      await adminPage.waitForTimeout(8000)
-      const adminLanded = new URL(adminPage.url()).pathname
-      check('console-admin-signed-in', !adminLanded.endsWith('/admin/login'), `landed on ${adminLanded}`)
+      // Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa, and the event console sends it back there;
+      // lib/enrolled-admin.mjs waits for the submit to hydrate (no native GET may carry the password), then enrols
+      // through the real form, so the console read below is the console and not the enrolment page.
+      const signedIn = await signInEnrolledAdmin(adminPage, BASE, { email: adminEmail, password: adminPassword })
+      check('console-admin-signed-in', signedIn.ok, `${signedIn.detail} (landed on ${signedIn.landed})`)
 
       const consoleRes = await adminPage.goto(`${BASE}/admin/events/${picked.event.id}`, {
         waitUntil: 'domcontentloaded',

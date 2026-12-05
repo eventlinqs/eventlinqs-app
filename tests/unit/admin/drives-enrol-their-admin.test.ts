@@ -27,39 +27,10 @@ const PROVE_THE_UNENROLLED_STATE = new Set(['auth03-unenrolled-admin-drive.mjs',
 
 /**
  * Written before this helper existed, matched by the predicate below and not yet moved to it: 27 on 5 December
- * 2026. Not every one is broken: a drive that opens only the login page, or only pages an un-enrolled admin may
- * reach, judges what it means to; each is read and judged when it moves. Every one that opens a strict admin page
- * lands on /admin/enrol-2fa there. Remove a name when its drive moves; never add one.
+ * 2026, and all 27 moved the same day (master order item 12), so the list is empty. It stays, empty, so the rule
+ * reads where it was kept: a drive is moved, never listed. Never add a name.
  */
-const BEFORE_THE_HELPER_NOT_YET_MOVED = new Set([
-  'admin-collected-pages-drive.mjs',
-  'admin-search-comma-drive.mjs',
-  'admin-tables-fit-drive.mjs',
-  'aq1-discovery-consent-drive.mjs',
-  'aq3-organic-vs-direct-drive.mjs',
-  'd1-slot-ledger-proof.mjs',
-  'engine-h-pages-drive.mjs',
-  'fo1-founding-offer-drive.mjs',
-  'ga1v3-consent-ledger-drive.mjs',
-  'ga2-matcher-drive.mjs',
-  'ga3-attribution-drive.mjs',
-  'ga4-campaigner-drive.mjs',
-  'ga5-proof-page-drive.mjs',
-  'lb-ceiling-drive.mjs',
-  'lb-flagcache-drive.mjs',
-  'lb-matches-button-probe.mjs',
-  'lb-readfail-drive.mjs',
-  'mobile-viewport-width-drive.mjs',
-  's1-account-health-proof.mjs',
-  'social-admin-phone-drive.mjs',
-  'submit-event-drive.mjs',
-  'unfulfilled-order-drill.mjs',
-  'ux3-admin-feed-proof.mjs',
-  'ux3-day-boundary-proof.mjs',
-  'ux3-digest-carryover-proof.mjs',
-  'ux3-digest-retry-proof.mjs',
-  'ux3-push-escalation-proof.mjs',
-])
+const BEFORE_THE_HELPER_NOT_YET_MOVED = new Set<string>([])
 
 function signsInAGrantedAdmin(source: string): boolean {
   return /from\(\s*['"]admin_users['"]\s*\)\s*\.insert/.test(source) && source.includes('/admin/login')

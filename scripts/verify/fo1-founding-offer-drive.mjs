@@ -51,6 +51,7 @@ import { chromium, BASE, messagesOnScreen } from '../journeys/harness.mjs'
 import { chooseFoundingDriveTarget } from './lib/fo1-founding-admin.mjs'
 import { buildFixture } from './lib/refund-proof-fixture.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = null
@@ -210,35 +211,28 @@ async function ensureTargets() {
 
 /* ---------------------------------------------------------- the owner's login */
 
-const adminEmail = `lane-b-fo1-admin-${Date.now().toString(36)}@eventlinqs.test`
-const adminPassword = `${randomUUID()}Aa1`
-let adminUserId = null
+// One owner per width, recorded for the teardown before anything else can fail. Since AUTH-03 a fresh admin's
+// sign-in opens only /admin/enrol-2fa and /admin/network sends it back there; lib/enrolled-admin.mjs enrols it
+// through the real form, and an enrolled admin's next sign-in asks for a code, so each context has its own.
+const adminUserIds = []
 
-async function createAdmin() {
-  const created = await db.auth.admin.createUser({
-    email: adminEmail,
-    password: adminPassword,
-    email_confirm: true,
-  })
+async function createAdmin(label) {
+  const email = `lane-b-fo1-admin-${Date.now().toString(36)}-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
-  adminUserId = created.data.user.id
-  await db.from('profiles').upsert({ id: adminUserId, email: adminEmail, full_name: 'Lane B FO1 Proof' })
-  const { error } = await db
-    .from('admin_users')
-    .insert({ id: adminUserId, role: 'super_admin', display_name: 'Lane B FO1 Proof' })
+  const id = created.data.user.id
+  adminUserIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B FO1 Proof' })
+  const { error } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B FO1 Proof' })
   if (error) throw new Error(`admin_users insert: ${error.message}`)
+  return { email, password }
 }
 
-async function signInAsOwner(page) {
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await page.locator('input[name="email"]').fill(adminEmail)
-  await page.locator('input[name="password"]').fill(adminPassword)
-  await Promise.all([
-    page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-    page.locator('button[type="submit"]').first().click(),
-  ])
-  await page.waitForTimeout(2500)
-  return !new URL(page.url()).pathname.endsWith('/admin/login')
+async function signInAsOwner(page, label) {
+  const signedIn = await signInEnrolledAdmin(page, BASE, await createAdmin(label))
+  if (!signedIn.ok) console.log(`  owner sign-in at ${label}: ${signedIn.detail} (landed on ${signedIn.landed})`)
+  return signedIn.ok
 }
 
 /**
@@ -440,7 +434,6 @@ try {
     `${target.organisation.name} holds no founding window before the drive (${String(before.founding_fee_free_until)})`,
   )
 
-  await createAdmin()
   browser = await chromium.launch({ headless: true })
 
   for (const vp of VIEWPORTS) {
@@ -452,7 +445,7 @@ try {
     })
     const owner = await context.newPage()
 
-    check(`fo1.${vp.label}.owner-signed-in`, await signInAsOwner(owner), 'the owner reached the admin console through /admin/login')
+    check(`fo1.${vp.label}.owner-signed-in`, await signInAsOwner(owner, vp.label), 'the owner reached the admin console through /admin/login')
 
     // 1. GRANT, through the screen.
     const grant = await pressFoundingTerm(
@@ -667,9 +660,9 @@ try {
     // either: an unexpired hold is inventory the next run cannot buy.
     console.warn(`[fo1-drive] the reservation sweep failed: ${String(sweepError?.message ?? sweepError)}`)
   }
-  if (adminUserId) {
-    await db.from('admin_users').delete().eq('id', adminUserId)
-    await tearDownAccountOrFailTheRun(db, adminUserId)
+  for (const id of adminUserIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await tearDownAccountOrFailTheRun(db, id)
   }
   if (browser) await browser.close()
 }

@@ -68,6 +68,7 @@ import { startGateServer, envFor } from '../ops/pre-push-gate.mjs'
 import { refuseUnlessThePortIsFree } from './lib/port-is-ours.mjs'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 import { measureTable, scrollRightAndReadTheRowName } from './lib/table-fit.mjs'
 
 assertNotProduction()
@@ -132,7 +133,7 @@ const VIEWPORTS = [
 
 const db = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
 const stamp = Date.now().toString(36)
-const created = { userId: null }
+const created = { userIds: [] }
 
 mkdirSync(OUT, { recursive: true })
 const results = []
@@ -186,16 +187,20 @@ const check = (name, ok, detail) => {
   console.log(`${TAG} ${verdict}  ${name}${detail ? ' - ' + detail : ''}`)
 }
 
-let stopServer = null
-try {
-  /* ---- the admin this drive signs in as, and nothing else ------------- */
-  const email = `lane-c-admintables-${stamp}@eventlinqs.test`
+/**
+ * The admin this drive signs in as, one per width, and nothing else, recorded for the finally before anything else
+ * can fail. Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa; lib/enrolled-admin.mjs enrols it
+ * through the real form, and an enrolled admin's next sign-in asks for a code, so each context has its own admin.
+ */
+async function makeAdmin(label) {
+  const email = `lane-c-admintables-${stamp}-${label}@eventlinqs.test`
   const password = `${randomUUID()}Aa1`
   const made = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (made.error) throw new Error(`create the admin auth user: ${made.error.message}`)
-  created.userId = made.data.user.id
+  const id = made.data.user.id
+  created.userIds.push(id)
   await db.from('profiles').upsert({
-    id: created.userId,
+    id,
     email,
     full_name: 'Lane C admin tables drive',
     display_name: 'Lane C admin tables drive',
@@ -203,9 +208,13 @@ try {
   })
   const granted = await db
     .from('admin_users')
-    .insert({ id: created.userId, role: 'super_admin', display_name: 'Lane C admin tables drive' })
+    .insert({ id, role: 'super_admin', display_name: 'Lane C admin tables drive' })
   if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
+  return { email, password }
+}
 
+let stopServer = null
+try {
   if (SERVE) {
     await refuseUnlessThePortIsFree(PORT, 'before the admin tables drive server was started', 'pass --port= for one this lane owns')
     mkdirSync('.tmp', { recursive: true })
@@ -231,14 +240,9 @@ try {
       })
       const page = await context.newPage()
 
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-      await page.locator('input[name="email"]').fill(email)
-      await page.locator('input[name="password"]').fill(password)
-      await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-      await page.locator('button[type="submit"]').click()
-      await page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
-      if (new URL(page.url()).pathname.endsWith('/admin/login')) {
-        check(`${vp.label} the drive signed in`, false, 'admin sign-in refused; no admin table was measured')
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+      if (!signedIn.ok) {
+        check(`${vp.label} the drive signed in and enrolled`, false, `${signedIn.detail} (landed ${signedIn.landed}); no admin table was measured`)
         await context.close()
         continue
       }
@@ -407,13 +411,13 @@ try {
   }
 } finally {
   if (stopServer) await stopServer()
-  try {
-    if (created.userId) {
-      await db.from('admin_users').delete().eq('id', created.userId)
-      await tearDownAccountOrFailTheRun(db, created.userId)
+  for (const id of created.userIds) {
+    try {
+      await db.from('admin_users').delete().eq('id', id)
+      await tearDownAccountOrFailTheRun(db, id)
+    } catch (error) {
+      console.error(`${TAG} cleanup failed: ${error.message}`)
     }
-  } catch (error) {
-    console.error(`${TAG} cleanup failed: ${error.message}`)
   }
 }
 

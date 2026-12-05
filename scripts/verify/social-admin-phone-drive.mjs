@@ -29,6 +29,7 @@ import { startGateServer, envFor } from '../ops/pre-push-gate.mjs'
 import { refuseUnlessThePortIsFree } from './lib/port-is-ours.mjs'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 assertNotProduction()
 
@@ -60,7 +61,7 @@ const VIEWPORTS = [
 const SIZE = { feed: [1440, 1800], square: [1080, 1080], story: [1080, 1920] }
 
 const db = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
-const created = { userId: null }
+const created = { userIds: [] }
 const results = []
 let failures = 0
 function check(name, ok, detail = '') {
@@ -114,14 +115,21 @@ let browser = null
 const evidence = { startedAt: new Date().toISOString(), base: null, plan: null, widths: {} }
 try {
   mkdirSync(OUT, { recursive: true })
-  const email = `w3-adminsocial-${Date.now().toString(36)}@eventlinqs.test`
-  const password = `${randomUUID()}Aa1`
-  const made = await db.auth.admin.createUser({ email, password, email_confirm: true })
-  if (made.error) throw new Error(`create the admin auth user: ${made.error.message}`)
-  created.userId = made.data.user.id
-  await db.from('profiles').upsert({ id: created.userId, email, full_name: 'W3 admin social drive', display_name: 'W3 admin social drive', is_verified: true })
-  const granted = await db.from('admin_users').insert({ id: created.userId, role: 'super_admin', display_name: 'W3 admin social drive' })
-  if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
+  // One admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's
+  // sign-in opens only /admin/enrol-2fa and /admin/social sends it back there; lib/enrolled-admin.mjs enrols it
+  // through the real form, and an enrolled admin's next sign-in asks for a code, so each context has its own.
+  const makeAdmin = async (label) => {
+    const email = `w3-adminsocial-${Date.now().toString(36)}-${label}@eventlinqs.test`
+    const password = `${randomUUID()}Aa1`
+    const made = await db.auth.admin.createUser({ email, password, email_confirm: true })
+    if (made.error) throw new Error(`create the admin auth user: ${made.error.message}`)
+    const id = made.data.user.id
+    created.userIds.push(id)
+    await db.from('profiles').upsert({ id, email, full_name: 'W3 admin social drive', display_name: 'W3 admin social drive', is_verified: true })
+    const granted = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'W3 admin social drive' })
+    if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
+    return { email, password }
+  }
 
   if (SERVE) {
     await refuseUnlessThePortIsFree(PORT, 'before the admin social drive server was started', 'pass --port= for one this window owns')
@@ -151,14 +159,9 @@ try {
     const page = await context.newPage()
     const w = (evidence.widths[vp.label] = { downloads: [], copies: [], links: [] })
 
-    await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-    await page.locator('input[name="email"]').fill(email)
-    await page.locator('input[name="password"]').fill(password)
-    await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-    await page.locator('button[type="submit"]').click()
-    await page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
-    const signedIn = !new URL(page.url()).pathname.endsWith('/admin/login')
-    check(`${vp.label} the admin signed in through /admin/login`, signedIn, page.url())
+    const enrolled = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+    const signedIn = enrolled.ok
+    check(`${vp.label} the admin signed in through /admin/login`, signedIn, `${enrolled.detail} (landed on ${enrolled.landed})`)
     if (!signedIn) {
       await context.close()
       continue
@@ -336,10 +339,12 @@ try {
   if (browser) await browser.close().catch(() => {})
   if (stopServer) await stopServer()
   try {
-    if (created.userId) {
-      await db.from('admin_users').delete().eq('id', created.userId)
-      await tearDownAccountOrFailTheRun(db, created.userId)
-      const gone = await db.from('admin_users').select('id').eq('id', created.userId)
+    if (created.userIds.length > 0) {
+      for (const id of created.userIds) {
+        await db.from('admin_users').delete().eq('id', id)
+        await tearDownAccountOrFailTheRun(db, id)
+      }
+      const gone = await db.from('admin_users').select('id').in('id', created.userIds)
       check('the drive left no admin of its own on TEST', !gone.error && (gone.data ?? []).length === 0)
     }
   } catch (error) {

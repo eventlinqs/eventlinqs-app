@@ -49,6 +49,7 @@ import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { answerTheCookieBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = null
@@ -94,11 +95,27 @@ async function shim(path) {
   return res.json()
 }
 
-const adminPassword = `${randomUUID()}Aa1`
-const adminEmail = `lane-b-flagcache-${Date.now()}@eventlinqs.test`
-let adminId = null
+const adminIds = []
 let browser = null
 let eventId = null
+
+/**
+ * One probe admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's
+ * sign-in opens only /admin/enrol-2fa and /admin/matches sends it back there; lib/enrolled-admin.mjs enrols it through
+ * the real form, and an enrolled admin's next sign-in asks for a code, so each context signs in an admin of its own.
+ */
+async function makeAdmin(label) {
+  const email = `lane-b-flagcache-${label}-${Date.now()}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
+  if (created.error) throw new Error(created.error.message)
+  const id = created.data.user.id
+  adminIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B flagcache' })
+  const staff = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B flagcache' })
+  if (staff.error) throw new Error(staff.error.message)
+  return { email, password }
+}
 
 try {
   // The shim has to be the store the server actually uses, or this drive is
@@ -124,29 +141,18 @@ try {
     .single()
   eventId = event.id
 
-  const created = await db.auth.admin.createUser({ email: adminEmail, password: adminPassword, email_confirm: true })
-  if (created.error) throw new Error(created.error.message)
-  adminId = created.data.user.id
-  await db.from('profiles').upsert({ id: adminId, email: adminEmail, full_name: 'Lane B flagcache' })
-  const staff = await db.from('admin_users').insert({ id: adminId, role: 'super_admin', display_name: 'Lane B flagcache' })
-  if (staff.error) throw new Error(staff.error.message)
-
   browser = await chromium.launch({ headless: true })
   const pageUrl = `${BASE}/admin/matches?event=${eventId}`
 
   for (const vp of VIEWPORTS) {
     const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
     const page = await context.newPage()
-    await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    await page.waitForTimeout(1200)
-    await answerTheCookieBanner(page)
-    await page.locator('input[name="email"]').fill(adminEmail)
-    await page.locator('input[name="password"]').fill(adminPassword)
-    await Promise.all([
-      page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-      page.locator('button[type="submit"]').first().click(),
-    ])
-    await page.waitForTimeout(2000)
+    const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+    check(`flagcache.${vp.label}.the-admin-signed-in-and-enrolled`, signedIn.ok, `${signedIn.detail} (landed ${signedIn.landed})`)
+    if (!signedIn.ok) {
+      await context.close()
+      continue
+    }
 
     /* ---- the defect: one render, made from a stale cached value ---- */
     /*
@@ -220,14 +226,13 @@ try {
   try {
     await shim(`/del/${encodeURIComponent(CACHE_KEY)}`).catch(() => {})
     const left = await shim(`/get/${encodeURIComponent(CACHE_KEY)}`).catch(() => ({ result: 'unreadable' }))
-    if (adminId) {
-      await db.from('admin_users').delete().eq('id', adminId)
-      await tearDownAccountOrFailTheRun(db, adminId)
+    for (const id of adminIds) {
+      await db.from('admin_users').delete().eq('id', id)
+      await tearDownAccountOrFailTheRun(db, id)
     }
-    const { count } = await db
-      .from('admin_users')
-      .select('id', { count: 'exact', head: true })
-      .eq('id', adminId ?? '00000000-0000-0000-0000-000000000000')
+    const { count } = adminIds.length
+      ? await db.from('admin_users').select('id', { count: 'exact', head: true }).in('id', adminIds)
+      : { count: 0 }
     check(
       'flagcache.teardown.left-as-found',
       (count ?? 0) === 0 && left.result === null,

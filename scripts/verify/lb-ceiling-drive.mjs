@@ -44,6 +44,7 @@ import { resolve } from 'node:path'
 import { answerTheCookieBanner } from './lib/cookie-banner.mjs'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 /*
  * THE PLATFORM'S OWN REFUSAL, FIRST, BEFORE ANYTHING ELSE RUNS.
@@ -88,9 +89,7 @@ const VIEWPORTS = [
 ]
 
 const LANE = `lane-b-ceiling-${Date.now().toString(36)}`
-const adminEmail = `${LANE}-admin@eventlinqs.test`
-const adminPassword = `${randomUUID()}Aa1`
-let adminId = null
+const adminIds = []
 
 const checks = []
 const check = (id, ok, detail) => {
@@ -177,27 +176,36 @@ async function readScreen(page) {
   })
 }
 
-async function setup() {
-  const created = await db.auth.admin.createUser({ email: adminEmail, password: adminPassword, email_confirm: true })
+/**
+ * One admin per width, recorded for the teardown before anything else can fail. Since AUTH-03 a fresh admin's sign-in
+ * opens only /admin/enrol-2fa and /admin/audience sends it back there; lib/enrolled-admin.mjs enrols it through the real
+ * form, and an enrolled admin's next sign-in asks for a code, so each context signs in an admin of its own.
+ */
+async function makeAdmin(label) {
+  const email = `${LANE}-admin-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (created.error) throw new Error(`create admin: ${created.error.message}`)
-  adminId = created.data.user.id
-  await db.from('profiles').upsert({ id: adminId, email: adminEmail, full_name: 'Lane B ceiling drive' })
-  const staff = await db.from('admin_users').insert({ id: adminId, role: 'super_admin', display_name: 'Lane B ceiling drive' })
+  const id = created.data.user.id
+  adminIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B ceiling drive' })
+  const staff = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B ceiling drive' })
   if (staff.error) throw new Error(`admin_users insert: ${staff.error.message}`)
-  console.log(`fixture: admin ${adminEmail} created`)
+  console.log(`fixture: admin ${email} created`)
+  return { email, password }
 }
 
 async function teardown() {
-  if (!adminId) return
-  await db.from('admin_users').delete().eq('id', adminId)
-  await tearDownAccountOrFailTheRun(db, adminId)
-  console.log(`fixture: admin ${adminEmail} deleted`)
+  for (const id of adminIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await tearDownAccountOrFailTheRun(db, id)
+  }
+  console.log(`fixture: ${adminIds.length} admin(s) deleted`)
 }
 
 const browser = await chromium.launch({ headless: true })
 let truth = null
 try {
-  await setup()
   truth = await ledgerTruth()
   console.log(
     `the ledger, paged to the end: ${truth.rowsInLedger} rows, ${truth.asked} people asked, ` +
@@ -213,16 +221,9 @@ try {
     const context = await browser.newContext(vp)
     const page = await context.newPage()
     try {
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-      await page.waitForTimeout(1200)
-      await answerTheCookieBanner(page)
-      await page.locator('input[name="email"]').fill(adminEmail)
-      await page.locator('input[name="password"]').fill(adminPassword)
-      await Promise.all([
-        page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-        page.locator('button[type="submit"]').first().click(),
-      ])
-      await page.waitForTimeout(2500)
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+      check(`${vp.label}.the admin signed in and enrolled`, signedIn.ok, `${signedIn.detail} (landed ${signedIn.landed})`)
+      if (!signedIn.ok) continue
 
       await page.goto(`${BASE}/admin/audience`, { waitUntil: 'domcontentloaded', timeout: 120000 })
       await page.waitForTimeout(2500)
