@@ -12,7 +12,7 @@
 --
 -- WHAT IT DOES. One mark for every organiser that existed when the campaign closed (21:49 Melbourne, 10:49 UTC; 238 on
 -- production, read 23:23). While its mark stands, outreach_contact_refusal_for refuses the cadence purpose (every
--- acquisition letter and follow up, judged again at the moment a touch is queued or sent by outreach_touch_is_lawful,
+-- acquisition letter and follow up, judged again at the moment a touch is queued or sent by the lawful touch trigger,
 -- and by the action ledger's send time check) for every contact of that organiser. A reply to someone who wrote to us,
 -- a partner message after their yes, and every transactional or service message are untouched. A mark is lifted only
 -- with its basis, an opt in to the new campaign or another documented basis, and a lifted mark stays as the record.
