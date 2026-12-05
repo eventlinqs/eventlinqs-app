@@ -821,6 +821,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
 /** The pace, in hours, of a source holding nights in the next seven days (the ruling's floor of 6). */
 const THIS_WEEK_RECHECK_HOURS = 6
+/* EVERY 6 HOURS, WHATEVER SECOND EACH RUN STARTS (lessons register row 130, 6 December 2026). A source's read is stamped
+   with its run's start and the runs are scheduled exactly six hours apart, so at equality a run that started even a
+   moment earlier in its minute than the one before found every this-week source just under 6 hours old and passed it
+   by: 28 of production's 55 six hour pairs in the 14 days to 6 December, by 0.004 to 1.413 seconds. Half an hour's slack,
+   as the agreed pace carries its own, so a source read in one run is due in the run six hours on; never sooner, the
+   runs being six hours apart. Held by tests/unit/listings/six-hours-whatever-second.test.ts. */
+const THIS_WEEK_RECHECK_SLACK_MS = 30 * 60 * 1000
 /** How far ahead a night makes its source a this-week source. */
 export const THIS_WEEK_DAYS = 7
 /** The early morning run's hour, in the platform's zone: every source is read at least once a day from here. */
@@ -906,7 +913,21 @@ export function dueSources(sources: readonly RegisteredSource[], now: Date, this
        source holding nights in the next seven days every 6 hours. A failed check is therefore retried within the day. */
     const last = new Date(s.lastCheckedAt).getTime()
     if (last < morningRunStart(now)) return true
-    return thisWeek.has(s.id) && now.getTime() - last >= THIS_WEEK_RECHECK_HOURS * HOUR_MS
+    return thisWeek.has(s.id) && now.getTime() - last >= THIS_WEEK_RECHECK_HOURS * HOUR_MS - THIS_WEEK_RECHECK_SLACK_MS
+  })
+}
+
+/* THE ORDER A RUN READS WHAT IS DUE IN (lessons register row 134, 6 December 2026). A run starts no source after its
+   deadline, and one not reached must lead the next run (./collect-run.ts): a run read in the register's own order, so
+   the sources leading the register led every run and ten of 23 went unread for 36 hours in production. Never read
+   first, then the longest since its last read; equals keep the order they came in (a stable sort), so the hunt's own
+   order (huntOrder, which clears its sources' last read) stands. Held by tests/unit/listings/not-reached-read-first.test.ts. */
+export function readOrder<S extends { lastCheckedAt: string | null }>(due: readonly S[]): S[] {
+  const at = (s: S) => (s.lastCheckedAt === null ? Number.NEGATIVE_INFINITY : new Date(s.lastCheckedAt).getTime())
+  return [...due].sort((a, b) => {
+    const x = at(a)
+    const y = at(b)
+    return x === y ? 0 : x < y ? -1 : 1
   })
 }
 

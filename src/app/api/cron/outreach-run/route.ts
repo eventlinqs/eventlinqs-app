@@ -9,7 +9,7 @@ import { graphPhotoBytes, graphPhotosOf } from '@/lib/comms/inbound-attachments'
 import { mediaDeps } from '@/lib/listings/organiser-media'
 import { judgePlays, planDms, planPlays, planRelationship, playDecisionLines, queueLine, type PlayReport } from '@/lib/outreach/planner'
 import { expireLapsedLetters, runOutreachSender } from '@/lib/outreach/sender'
-import { queueApprovedHeldLetters, queueApprovedReplies } from '@/lib/outreach/self-queue'
+import { heldFirstLetterContacts, queueApprovedHeldLetters, queueApprovedReplies } from '@/lib/outreach/self-queue'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { isolated, isStepFault } from '@/lib/ops/isolated'
 import { melbourneMinutes, outreachPhaseAt } from '@/lib/ops/timetable'
@@ -23,7 +23,7 @@ import { draftTheSpotlight } from '@/lib/social/three-posts'
 import { basisPoolStore, POOL_HOUR, POOL_MINUTE_FROM, POOL_TARGET, poolCapFor, poolCapForNeed, poolLine, runBasisPool, weekFirstLetters, type PoolOutcome } from '@/lib/outreach/basis-pool'
 import { readAcqPool } from '@/lib/outreach/acq-pool'
 import { ensureStandingPlay } from '@/lib/outreach/standing-play'
-import { engineRecheckStore, recheckUnticked } from '@/lib/outreach/engine-recheck'
+import { engineRecheckStore, readsWaitingThisTurn, recheckUnticked, recheckWaiting, WAITING_RECHECK_BUDGET_MS } from '@/lib/outreach/engine-recheck'
 
 /**
  * THE OUTREACH RUN, EVERY 15 MINUTES (window 6, 28 October 2026; the engine plan's FULL AUTOMATION).
@@ -160,6 +160,18 @@ export async function GET(request: NextRequest) {
       for (const v of lapsed.voided) console.log(`[cron/outreach-run] expired: ${v}`)
       for (const u of lapsed.unread) console.log(`[cron/outreach-run] expiry not read: ${u}`)
     }
+    // MONDAY IS PREPARED NOW, NEVER LEFT FOR THE NIGHT (Lawal's final directive of 6 December 2026, 04:26, section 11;
+    // src/lib/outreach/engine-recheck.ts recheckWaiting): before the self queue, the engine reads the page of each address
+    // a held first letter waits on, once a Melbourne day each, so a letter drafted this turn queues this turn for the next
+    // send window. LAW 55 holds the send alone; the night's two pool turns read their own. Its own guard.
+    let waitingChecked: unknown = 'not this turn: the pool turns read their own'
+    if (readsWaitingThisTurn(now)) {
+      const checked = await isolated(RUN, "the engine's check of the waiting letters' addresses", () =>
+        recheckWaiting({ ...engineRecheckStore(db), waitingLetters: () => heldFirstLetterContacts(db) }, fetch, now, now.getTime() + WAITING_RECHECK_BUDGET_MS),
+      )
+      waitingChecked = checked
+      if (!isStepFault(checked)) for (const r of checked) console.log(`[cron/outreach-run] a waiting letter's address, contact ${r.contactId}: ${r.outcome}`)
+    }
     let selfQueued: unknown
     try {
       const q = await queueApprovedHeldLetters(db, { now })
@@ -284,7 +296,7 @@ export async function GET(request: NextRequest) {
     // THE TIMETABLE'S OUTREACH PHASES, MEASURED (the daily timetable, locked 20 November 2026; src/lib/ops/phase-runs.ts):
     // the phase this quarter hour holds, the letters this run sent as its units.
     // Every step this run contained, by name: a mailbox's read, the plays, the DMs, the partners (F1), the engine's re-read (F5).
-    const faults = [...(typeof inbox === 'object' && inbox !== null ? Object.values(inbox) : []), standing, judged, plays, dms, partners, recheck, lapsed].filter(isStepFault)
+    const faults = [...(typeof inbox === 'object' && inbox !== null ? Object.values(inbox) : []), standing, judged, plays, dms, waitingChecked, partners, recheck, lapsed].filter(isStepFault)
     const outreachPhase = outreachPhaseAt(melbourneMinutes(now))
     if (outreachPhase) {
       const report = sent as { sent?: readonly unknown[]; failed?: readonly unknown[]; refused?: readonly unknown[]; note?: string }
@@ -304,7 +316,7 @@ export async function GET(request: NextRequest) {
     // no new cron. A failed read or write is named in the answer and never stops the run above.
     const watchdog = await recordMissedRuns(db, now)
     if ('unread' in watchdog) console.error('[cron/outreach-run] the missed-run alarm could not run:', watchdog.unread)
-    return NextResponse.json({ ok: true, faults, dns, inbox, standing, judged, plays, dms, partners, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
+    return NextResponse.json({ ok: true, faults, dns, inbox, standing, judged, plays, dms, partners, waitingChecked, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
   } catch (err) {
     console.error('[cron/outreach-run] failed:', err)
     return NextResponse.json({ error: 'outreach run failed' }, { status: 500 })

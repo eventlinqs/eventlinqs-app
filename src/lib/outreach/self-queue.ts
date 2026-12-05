@@ -259,6 +259,17 @@ type HeldFirst = { id: string; contact_id: string; comms_category?: string | nul
  */
 export const SELF_QUEUED_FIRST_LETTERS = 'comms_category.eq.ACQ,comms_subtype.eq.PERM-SOURCE'
 
+/**
+ * The contacts whose held first letters wait to queue themselves: the same letters, read the same way, as
+ * queueApprovedHeldLetters below reads, so the engine's page check each turn (./engine-recheck.ts recheckWaiting) reads
+ * exactly the addresses those letters wait on.
+ */
+export async function heldFirstLetterContacts(db: Admin): Promise<string[]> {
+  const held = await db.from('outreach_touches').select('contact_id').eq('state', 'held').eq('step', 1).or(SELF_QUEUED_FIRST_LETTERS).limit(200)
+  if (held.error) throw new Error(`the held first letters: ${held.error.message}`)
+  return [...new Set((held.data ?? []).map((t) => t.contact_id as string))]
+}
+
 export async function queueApprovedHeldLetters(
   db: Admin,
   deps: { readonly now: Date; readonly policy?: VoicePolicy; readonly approvals?: readonly StandingApproval[]; readonly letterApprovals?: readonly LetterApproval[] },
@@ -302,7 +313,7 @@ export async function queueApprovedHeldLetters(
       reasons.push(
         note
           ? `the engine's page check has not cleared its address yet (${contact.data.engine_checked_on}: ${note}); it is read again in the next pool turn`
-          : "the engine's page check has not read its address yet; it is read in the next pool turn",
+          : "the engine's page check has not read its address yet; it is read in the engine's next turn",
       )
     } else if (contact.data.basis === 'conspicuous_publication' && contact.data.page_checked_by !== 'engine') {
       // A person's tick alone queues nothing (Lawal's 19:42 (1) of 5 December 2026): the engine's turn reads its page.
@@ -310,7 +321,7 @@ export async function queueApprovedHeldLetters(
       reasons.push(
         note
           ? `a person ticked its address, and the engine's own check has not cleared it yet (${contact.data.engine_checked_on}: ${note}); it is read again in the next pool turn`
-          : "a person ticked its address, and the engine's own check of it is not recorded yet; it is read in the next pool turn",
+          : "a person ticked its address, and the engine's own check of it is not recorded yet; it is read in the engine's next turn",
       )
     }
     if (reasons.length > 0) {
