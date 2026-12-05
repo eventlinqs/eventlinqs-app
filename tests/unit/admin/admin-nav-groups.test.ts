@@ -26,10 +26,10 @@ describe('the admin navigation by business area', () => {
     ])
   })
 
-  it('places every page once: the 40 of the 15 November list and its additions, the operations calendar and the scheduled jobs (5 December 2026)', () => {
+  it('places every page once: the 40 of the 15 November list and its additions, the operations calendar, the scheduled jobs and the business inbox (5 December 2026)', () => {
     const hrefs = ADMIN_NAV.map((i) => i.href)
     expect(new Set(hrefs).size).toBe(hrefs.length)
-    expect(hrefs.length).toBe(42)
+    expect(hrefs.length).toBe(43)
     const before = [
       '/admin/today', '/admin', '/admin/growth', '/admin/comms', '/admin/health', '/admin/events', '/admin/submissions', '/admin/collected', '/admin/venues/photos',
       '/admin/organisers', '/admin/kyc', '/admin/partners', '/admin/users', '/admin/acquisition', '/admin/page-checks', '/admin/campaigns', '/admin/eligibility',
@@ -38,7 +38,7 @@ describe('the admin navigation by business area', () => {
       '/admin/pricing', '/admin/promotions', '/admin/analytics', '/admin/venues', '/admin/staff', '/admin/marketplace', '/admin/audit',
     ]
     expect(before).toHaveLength(40)
-    for (const h of [...before, '/admin/calendar', '/admin/automation/jobs']) expect(hrefs, h).toContain(h)
+    for (const h of [...before, '/admin/calendar', '/admin/automation/jobs', '/admin/accounts']) expect(hrefs, h).toContain(h)
   })
 
   it('every link answers a page in the app', () => {

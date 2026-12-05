@@ -8,10 +8,11 @@ import { readKitIdsSentByEmail } from '@/lib/social/kit-sent'
 import { readCampaign } from '@/lib/social/store'
 import { KIND_NAMES } from '@/lib/growth/social-report-math'
 import { REPORT_AFTER_HOURS } from '@/lib/growth/organiser-report-math'
-import { discoveryDayGlance, failingNotStopped, failuresInARow, poolFoundGlance, queueOf, removalItem, reportsOverdue, RULE_GLANCE, rulePublishedGlance, heldUnpayableItems, type Queue, type QueueItem, type RulePublished, type Source, type SourceRead } from './today-math'
+import { discoveryDayGlance, failingNotStopped, failuresInARow, poolFoundGlance, queueOf, removalItem, reportsOverdue, RULE_GLANCE, rulePublishedGlance, heldUnpayableItems, businessMailItems, type Queue, type QueueItem, type RulePublished, type Source, type SourceRead } from './today-math'
 import { CAPTURE_RULE_CHECKS } from '@/lib/listings/capture-rule'
 import { readEveryRow } from '@/lib/supabase/read-every-row'
 import { LETTER_WAITS, PHOTO_WAITS } from './what-waits'
+import { readOpenBusinessMail } from '@/lib/comms/business-inbox'
 
 /**
  * The sources behind /admin/today (the rules and why are in ./today-math.ts). Each reads its owner's own table and
@@ -458,5 +459,11 @@ export async function readTodayQueue(now: Date = new Date()): Promise<Queue> {
   /* The engine's own day line, read in a line of its own (Lawal's 18:31 of 13 November 2026). */
   sources.push({ key: 'discovery_day', section: 'exceptions', name: "The Event Discovery Engine's day line", read: await attempt(() => discoveryDayLine(admin)) })
   sources.push({ key: 'held_unpayable', section: 'exceptions', name: 'Ticket sales held for an organisation with no payout account', read: await attempt(() => heldUnpayable(admin)) })
+  // THE BUSINESS MAIL WAITING (master order section 9): each message at its deadline, and each missed deadline as an
+  // Exception of its own; one read for both, so a failed read is said in both places.
+  const mail = await attempt(async () => { const m = businessMailItems(await readOpenBusinessMail(admin, now)); return [...m.deadlines, ...m.missed] })
+  const part = (prefix: string): SourceRead => (mail.state === 'read' ? { state: 'read', items: mail.items.filter((i) => i.id.startsWith(prefix)) } : mail)
+  sources.push({ key: 'business_mail', section: 'deadlines', name: 'Business mail with a deadline', read: part('inbox:') })
+  sources.push({ key: 'business_mail_missed', section: 'exceptions', name: 'Business mail past its deadline', read: part('missed:') })
   return queueOf(sources)
 }

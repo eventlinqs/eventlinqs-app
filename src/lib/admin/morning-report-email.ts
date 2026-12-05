@@ -39,6 +39,11 @@ export function morningReportEmail(
      * its cause, NO_ELIGIBLE_INPUT, or UNVERIFIED when none was recorded; src/lib/social/published-check.ts dayVerdict).
      */
     readonly social?: string
+    /**
+     * Every morning: the business mail waiting with a deadline, soonest first (master order section 9: 'The daily report
+     * lists open deadline items'; src/lib/comms/business-inbox.ts). A read that failed arrives as its reason in `summary`.
+     */
+    readonly deadlines?: { readonly summary: string; readonly items: readonly string[] }
   },
 ): { subject: string; text: string; html: string } {
   const headline = report.allWell ? 'every area working, nothing waiting for you' : 'what needs your eye is first in each area below'
@@ -50,6 +55,7 @@ export function morningReportEmail(
     '',
     `EventLinqs, ${when.dateWords}: ${headline}.`,
     '',
+    ...(when.deadlines ? [`Business mail with a deadline: ${when.deadlines.summary}`, ...when.deadlines.items.map((l) => `   ${l}`), ''] : []),
     ...report.rows.flatMap((r, i) => [`${i + 1}. ${r.area}`, `   Yesterday: ${r.yesterday}`, `   Today: ${r.today}`, '']),
     ...(report.unreadable.length > 0 ? [`Not read this morning: ${report.unreadable.join(', ')}.`, ''] : []),
     ...(report.engine ? [`The engine: ${report.engine}`, ''] : []),
@@ -86,6 +92,10 @@ export function morningReportEmail(
     `<div style="max-width:100%;overflow-wrap:break-word">` +
     `<p>Good morning Lawal,</p>` +
     `<p><strong>EventLinqs, ${escape(when.dateWords)}:</strong> ${escape(headline)}.</p>` +
+    (when.deadlines
+      ? `<p><strong>Business mail with a deadline:</strong> ${escape(when.deadlines.summary)}</p>` +
+        (when.deadlines.items.length > 0 ? `<ul>${when.deadlines.items.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>` : '')
+      : '') +
     `<table cellpadding="0" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse">${rowsHtml}</table>` +
     (report.unreadable.length > 0 ? `<p>Not read this morning: ${escape(report.unreadable.join(', '))}.</p>` : '') +
     (report.engine ? `<p>The engine: ${escape(report.engine)}</p>` : '') +
