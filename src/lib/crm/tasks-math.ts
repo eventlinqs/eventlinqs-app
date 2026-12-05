@@ -30,6 +30,8 @@ export interface TaskRow {
   readonly last_action: string | null
   readonly next_action: string | null
   readonly failure_reason: string | null
+  /** The due time, when the item has one of its own (a business mail deadline); absent otherwise. */
+  readonly due_at?: string
 }
 
 /** Each queue item's id prefix, as the record it serves and the workflow it belongs to. */
@@ -46,10 +48,21 @@ const BY_PREFIX: Readonly<Record<string, { record: RecordType; workflow: Workflo
   piece: { record: 'social_piece', workflow: 'marketing' },
   removal: { record: 'removal', workflow: 'operations' },
   report: { record: 'event', workflow: 'operations' },
+  // The business inbox (master order section 9): a message in our mailboxes, keyed by its Internet message id, not a uuid.
+  inbox: { record: 'message', workflow: 'operations' },
+  missed: { record: 'message', workflow: 'operations' },
 }
+
+/** The prefixes whose record is named by the item itself, with no uuid of its own: the record stays, its id empty. */
+const NO_UUID: ReadonlySet<string> = new Set(['inbox', 'missed'])
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3)}...` : s)
+
+/** The Melbourne date of an instant. */
+export function melbourneDate(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+}
 
 /** The Melbourne date a day after an instant: the item's due date. */
 export function dueAfter(sinceIso: string): string {
@@ -65,19 +78,20 @@ export function tasksFromQueue(queue: Queue, now: Date): TaskRow[] {
       const prefix = item.id.split(':')[0]
       const mapped = BY_PREFIX[prefix]
       const recordId = item.id.match(UUID)?.[0] ?? null
-      const record: RecordType = mapped && recordId ? mapped.record : 'job'
+      const record: RecordType = mapped && (recordId || NO_UUID.has(prefix)) ? mapped.record : 'job'
       out.push({
         source_key: clip(item.id, 200),
         record_type: record,
-        record_id: record === 'job' ? null : recordId,
+        record_id: record === 'job' || NO_UUID.has(prefix) ? null : recordId,
         workflow: mapped?.workflow ?? 'operations',
         kind: section.key,
         title: clip(item.what, 300),
         status: section.key === ('plays' satisfies SectionKey) || section.key === ('pieces' satisfies SectionKey) || section.key === ('letters' satisfies SectionKey) ? 'waiting_approval' : 'open',
-        due_on: dueAfter(item.since),
+        due_on: item.due ? melbourneDate(item.due) : dueAfter(item.since),
         last_action: null,
         next_action: clip(item.why, 500),
         failure_reason: null,
+        ...(item.due ? { due_at: item.due } : {}),
       })
     }
     // A source the queue could not read is a failed job, kept until the source reads again (one task a source a day,

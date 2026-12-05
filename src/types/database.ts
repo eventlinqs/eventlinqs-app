@@ -3769,6 +3769,7 @@ export type Database = {
           attempts: number
           created_at: string
           done_at: string | null
+          due_at: string | null
           due_on: string | null
           failure_reason: string | null
           id: string
@@ -3789,6 +3790,7 @@ export type Database = {
           attempts?: number
           created_at?: string
           done_at?: string | null
+          due_at?: string | null
           due_on?: string | null
           failure_reason?: string | null
           id?: string
@@ -3809,6 +3811,7 @@ export type Database = {
           attempts?: number
           created_at?: string
           done_at?: string | null
+          due_at?: string | null
           due_on?: string | null
           failure_reason?: string | null
           id?: string
@@ -7802,37 +7805,82 @@ export type Database = {
       }
       outreach_message_mailboxes: {
         Row: {
+          classed_at: string | null
           contact_id: string | null
           conversation_id: string | null
           counterpart_address: string | null
+          deadline_at: string | null
+          deadline_stated: boolean | null
           direction: string
+          founder_missed_at: string | null
+          founder_reminded_at: string | null
+          founder_told_at: string | null
+          handled_at: string | null
+          handled_by: string | null
+          inbox_class: string | null
+          inbox_from: string | null
+          inbox_why: string | null
           internet_message_id: string
           mailbox: string
           message_at: string | null
+          only_lawal: boolean | null
           recorded_at: string
+          sender_verified: boolean | null
+          step: string | null
           subject: string | null
+          web_link: string | null
         }
         Insert: {
+          classed_at?: string | null
           contact_id?: string | null
           conversation_id?: string | null
           counterpart_address?: string | null
+          deadline_at?: string | null
+          deadline_stated?: boolean | null
           direction: string
+          founder_missed_at?: string | null
+          founder_reminded_at?: string | null
+          founder_told_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          inbox_class?: string | null
+          inbox_from?: string | null
+          inbox_why?: string | null
           internet_message_id: string
           mailbox: string
           message_at?: string | null
+          only_lawal?: boolean | null
           recorded_at?: string
+          sender_verified?: boolean | null
+          step?: string | null
           subject?: string | null
+          web_link?: string | null
         }
         Update: {
+          classed_at?: string | null
           contact_id?: string | null
           conversation_id?: string | null
           counterpart_address?: string | null
+          deadline_at?: string | null
+          deadline_stated?: boolean | null
           direction?: string
+          founder_missed_at?: string | null
+          founder_reminded_at?: string | null
+          founder_told_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          inbox_class?: string | null
+          inbox_from?: string | null
+          inbox_why?: string | null
           internet_message_id?: string
           mailbox?: string
           message_at?: string | null
+          only_lawal?: boolean | null
           recorded_at?: string
+          sender_verified?: boolean | null
+          step?: string | null
           subject?: string | null
+          web_link?: string | null
         }
         Relationships: []
       }

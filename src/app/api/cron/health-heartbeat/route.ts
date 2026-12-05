@@ -5,6 +5,8 @@ import { sendHeartbeat } from '@/lib/health/runner'
 import { readMorningReport } from '@/lib/admin/morning-report'
 import { readPilotLine } from '@/lib/outreach/pilot-board'
 import { melbourneDateWords, morningReportEmail } from '@/lib/admin/morning-report-email'
+import { countOf } from '@/lib/text/plural'
+import { deadlineLines, readOpenBusinessMail } from '@/lib/comms/business-inbox'
 import { sendEmail } from '@/lib/email/send'
 import { founderDestination } from '@/lib/env/destinations'
 import { getSiteUrl } from '@/lib/site-url'
@@ -115,7 +117,12 @@ async function handleGET(request: NextRequest) {
       // EVERY MORNING, YESTERDAY'S SOCIAL DAY AGAINST ITS OPPORTUNITIES, led by its spec status (master order items 6
       // and 7); a failed read is UNVERIFIED with its reason, never a calm line.
       const social = await readSocialDayLine(db, now).catch((err: unknown) => `UNVERIFIED: not read: ${err instanceof Error ? err.message : String(err)}`)
-      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks, jobs, social })
+      // EVERY MORNING, THE BUSINESS MAIL WAITING WITH A DEADLINE, soonest first (master order section 9: "The daily report
+      // lists open deadline items"; src/lib/comms/business-inbox.ts); a failed read is named, never a calm none.
+      const deadlines = await readOpenBusinessMail(db, now)
+        .then((open) => ({ summary: open.length === 0 ? 'none waiting' : `${countOf(open.length, 'message')} waiting, soonest first; mark each handled at ${getSiteUrl()}/admin/accounts`, items: deadlineLines(open) }))
+        .catch((err: unknown) => ({ summary: `not read: ${err instanceof Error ? err.message : String(err)}`, items: [] as string[] }))
+      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks, jobs, social, deadlines })
       const sentReport = await sendEmail({ to: founderDestination(), ...email, messageType: 'platform_morning_report', recipientRole: 'platform_owner' })
       reportId = sentReport.id
       report = 'sent'

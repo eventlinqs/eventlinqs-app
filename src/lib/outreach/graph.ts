@@ -105,6 +105,12 @@ export type InboundMessage = {
    * after In-Reply-To and References (the PM's 16:28 of 25 November 2026). Empty when Graph gives none.
    */
   conversationId?: string
+  /**
+   * The message's own place in Outlook on the web (message.webLink: "The URL to open the message in Outlook on the web",
+   * https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0, read 5 December 2026): the one link
+   * a business inbox notice to Lawal carries (master order section 9). Empty when Graph gives none.
+   */
+  webLink?: string
 }
 
 type GraphMessage = {
@@ -117,6 +123,7 @@ type GraphMessage = {
   internetMessageHeaders?: { name: string; value: string }[]
   hasAttachments?: boolean
   conversationId?: string
+  webLink?: string
 }
 
 /** Messages per page asked of Graph (it allows 1 to 1000). */
@@ -129,7 +136,7 @@ export async function graphReadInbox(cfg: GraphConfig, sinceIso: string, fetchIm
     ['$filter', `receivedDateTime ge ${sinceIso}`],
     ['$orderby', 'receivedDateTime asc'],
     ['$top', String(INBOX_PAGE_SIZE)],
-    ['$select', 'id,internetMessageId,subject,from,receivedDateTime,body,internetMessageHeaders,hasAttachments,conversationId'],
+    ['$select', 'id,internetMessageId,subject,from,receivedDateTime,body,internetMessageHeaders,hasAttachments,conversationId,webLink'],
   ])
   let url: string | null = `${GRAPH}/users/${encodeURIComponent(cfg.mailbox)}/mailFolders/inbox/messages?${params.toString()}`
   const out: InboundMessage[] = []
@@ -151,6 +158,7 @@ export async function graphReadInbox(cfg: GraphConfig, sinceIso: string, fetchIm
         headers,
         hasAttachments: m.hasAttachments === true,
         conversationId: m.conversationId ?? '',
+        webLink: m.webLink ?? '',
       })
     }
     url = json['@odata.nextLink'] ?? null

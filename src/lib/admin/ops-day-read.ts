@@ -326,6 +326,22 @@ export const SOURCES: readonly Source[] = [
     key: 'reminders', tab: 'exceptions', label: 'Failed reminders', readOn: 'Claimed this day', table: 'event_reminder_sends', at: 'claimed_at', select: 'id, kind, claimed_at, sent_at, error', where: (q) => q.not('error', 'is', null),
     row: (r) => ({ key: str(r.id), title: `${cap(r.kind)} reminder`, detail: clip(r.error, 160), chip: chip('fault', 'Failed'), times: [{ label: 'Claimed', at: at(r, 'claimed_at') }], href: null }),
   },
+  {
+    // THE BUSINESS INBOX (master order section 9: deadlines 'shown in the admin day view and Exceptions'): each message
+    // waiting for a person whose deadline falls this day; past it, it reads Missed.
+    key: 'business_mail', tab: 'exceptions', label: 'Business mail due', readOn: 'Due this day', table: 'outreach_message_mailboxes', at: 'deadline_at',
+    select: 'internet_message_id, mailbox, inbox_class, inbox_from, subject, deadline_at, deadline_stated, only_lawal, step, message_at, handled_at',
+    countColumn: 'internet_message_id',
+    where: (q) => q.is('handled_at', null).not('inbox_class', 'is', null),
+    row: (r) => ({
+      key: str(r.internet_message_id),
+      title: `${str(r.inbox_from) || 'A person'}: ${clip(r.subject, 120) ?? '(no subject)'}`,
+      detail: [r.only_lawal ? 'Only Lawal' : null, clip(r.step, 140), str(r.mailbox)].filter(Boolean).join(' · '),
+      chip: Date.parse(str(r.deadline_at)) <= Date.now() ? chip('fault', 'Missed') : chip('waits', r.deadline_stated ? 'Deadline' : 'Answer time'),
+      times: [{ label: 'Received', at: at(r, 'message_at') }, { label: 'Due', at: at(r, 'deadline_at') }],
+      href: '/admin/accounts',
+    }),
+  },
 ]
 
 /** The sources of a tab, in order; the automation tab leads with every job, read by readJobsOfDay. */

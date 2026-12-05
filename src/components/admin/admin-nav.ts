@@ -54,6 +54,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: 'Email and outreach',
     items: [
       { label: 'Communications centre', href: '/admin/comms', capability: 'admin.network.manage' },
+      { label: 'Business inbox and accounts', href: '/admin/accounts', capability: 'admin.network.manage' },
       { label: 'Organiser pipeline', href: '/admin/acquisition', capability: 'admin.network.manage' },
       { label: 'Page checks', href: '/admin/page-checks', capability: 'admin.network.manage' },
       { label: 'Matches', href: '/admin/matches', capability: 'admin.network.manage' },

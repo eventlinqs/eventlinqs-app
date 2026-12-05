@@ -230,6 +230,13 @@ export const SEND_PATHS: readonly SendPathEntry[] = [
     reason: 'The health heartbeat and fault alerts, to the platform alert address.',
   },
   {
+    file: 'src/lib/comms/business-inbox.ts',
+    kind: 'operations',
+    purpose: 'platform_operations',
+    reason:
+      "The business inbox's notices to Lawal's own mailbox (founderDestination) and to no one else: a message only he can act on, at once, once before its deadline, and once if a deadline it stated passes (master order section 9, 5 December 2026).",
+  },
+  {
     file: 'src/app/api/cron/social-publish/route.ts',
     kind: 'operations',
     purpose: 'platform_operations',
