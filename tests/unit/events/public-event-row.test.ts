@@ -42,16 +42,28 @@ function term(row: Row, t: string): boolean {
   throw new Error(`a filter this evaluator does not read: ${t}`)
 }
 
-/** The builder's own filters, recorded, then evaluated against one row as PostgREST would. */
-function builderKeeps(row: Row, now: Date, includeExternal: boolean): boolean {
+/**
+ * The builder's own filters, recorded ONCE for a query, then evaluated against each row as PostgREST would: one query,
+ * many rows. Recording them per row rebuilt the listing window's eight zone boundaries for every row of the grid, and
+ * the file took 58.8 s on heavy run 47483973306, its second agreement test past the 30 s limit.
+ */
+function builderFor(now: Date, includeExternal: boolean): (row: Row) => boolean {
   const checks: Array<(r: Row) => boolean> = []
   const q: VisibilityQuery = {
     eq(col: string, val: unknown) { checks.push((r) => (r[col] ?? null) === val); return q },
     is(col: string, val: null) { checks.push((r) => (r[col] ?? null) === val); return q },
-    or(filters: string) { checks.push((r) => splitTop(filters).some((t) => term(r, t))); return q },
+    or(filters: string) {
+      const terms = splitTop(filters)
+      checks.push((r) => terms.some((t) => term(r, t)))
+      return q
+    },
   }
   applyPublicEventVisibility(q, { now, includeExternal })
-  return checks.every((c) => c(row))
+  return (row) => checks.every((c) => c(row))
+}
+
+function builderKeeps(row: Row, now: Date, includeExternal: boolean): boolean {
+  return builderFor(now, includeExternal)(row)
 }
 
 const NOW = new Date('2026-12-05T04:38:00.000Z')
@@ -83,10 +95,11 @@ describe('isPublicEventRow agrees with applyPublicEventVisibility on every row',
   for (const includeExternal of [false, true]) {
     it(`includeExternal ${includeExternal}: the same answer, row for row`, () => {
       const rows = grid()
-      const disagree = rows.filter((r) => isPublicEventRow(r, NOW, { includeExternal }) !== builderKeeps(r, NOW, includeExternal))
+      const keeps = builderFor(NOW, includeExternal)
+      const disagree = rows.filter((r) => isPublicEventRow(r, NOW, { includeExternal }) !== keeps(r))
       expect(disagree).toEqual([])
       // The grid reaches both answers, so agreement is not two functions that always say no.
-      const kept = rows.filter((r) => builderKeeps(r, NOW, includeExternal)).length
+      const kept = rows.filter((r) => keeps(r)).length
       expect(kept).toBeGreaterThan(0)
       expect(kept).toBeLessThan(rows.length)
     })
