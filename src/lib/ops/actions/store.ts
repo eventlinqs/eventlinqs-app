@@ -3,7 +3,7 @@ import { ProviderRefused, type ActionChannel, type ActionProvider, type ActionSt
 import { audienceSha256 } from './core'
 
 /**
- * THE ACTION LEDGER ON PRODUCTION (migration 20261130130001_the_action_ledger.sql). The store the cron's run reads and
+ * THE ACTION LEDGER ON PRODUCTION (migration 20261205130001_the_action_ledger.sql). The store the cron's run reads and
  * writes: due rows, the atomic claim (claim_ops_action, a row lock), and each finish, whose change of state the
  * database records itself in ops_action_events. The client is untyped for the three new tables until the migration is
  * applied and the types are generated from production (the types-drift guard), as src/lib/seo/discovery-threshold.ts

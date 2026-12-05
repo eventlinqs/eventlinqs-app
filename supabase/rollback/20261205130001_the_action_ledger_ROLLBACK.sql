@@ -1,7 +1,7 @@
 -- ============================================================
--- 20261130130001_the_action_ledger_ROLLBACK.sql
+-- 20261205130001_the_action_ledger_ROLLBACK.sql
 -- ============================================================
--- Reverse of supabase/migrations/20261130130001_the_action_ledger.sql. Run ONLY if
+-- Reverse of supabase/migrations/20261205130001_the_action_ledger.sql. Run ONLY if
 -- the forward apply fails or must be backed out. Not a migration.
 --
 -- Before applying: take the action ledger's step out of the every minute

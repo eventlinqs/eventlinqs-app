@@ -1,4 +1,4 @@
--- THE LEGACY PROSPECT MARKS, THE PROOF (supabase/migrations/20261130233001_the_legacy_prospect_marks.sql; WINDOW 5A,
+-- THE LEGACY PROSPECT MARKS, THE PROOF (supabase/migrations/20261205130002_the_legacy_prospect_marks.sql; WINDOW 5A,
 -- 30 November 2026; Lawal's directive of 21:49).
 --
 -- Run it through scripts/verify/replay-under-new-default.mjs (Supabase's own opt-in to the new default, the table made

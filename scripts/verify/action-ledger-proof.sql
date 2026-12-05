@@ -1,4 +1,4 @@
--- THE ACTION LEDGER, THE PROOF (supabase/migrations/20261130130001_the_action_ledger.sql; WINDOW 5A, 30 November 2026).
+-- THE ACTION LEDGER, THE PROOF (supabase/migrations/20261205130001_the_action_ledger.sql; WINDOW 5A, 30 November 2026).
 --
 -- Run it through scripts/verify/replay-under-new-default.mjs (Supabase's own opt-in to the new default, the tables
 -- made again from the migration, then this), one transaction; it ends by RAISING its verdict, so TEST is left exactly

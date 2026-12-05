@@ -1,7 +1,7 @@
 -- ============================================================
--- 20261130233001_the_legacy_prospect_marks_ROLLBACK.sql
+-- 20261205130002_the_legacy_prospect_marks_ROLLBACK.sql
 -- ============================================================
--- Reverse of supabase/migrations/20261130233001_the_legacy_prospect_marks.sql. Run ONLY if
+-- Reverse of supabase/migrations/20261205130002_the_legacy_prospect_marks.sql. Run ONLY if
 -- the forward apply fails or must be backed out. Not a migration.
 --
 -- It puts back outreach_contact_refusal_for as production held it before the marks: the
