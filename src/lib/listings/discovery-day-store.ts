@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readEveryRow } from '@/lib/supabase/read-every-row'
 import { listingWindowOrPredicate } from '@/lib/events/listing-window'
-import { PARTNER_TYPES } from './collect-store'
 import { readPlatformOrganiserIds, withoutPlatformOrganisers } from '@/lib/growth/platform-organiser'
 import {
   addTurn,
@@ -81,11 +80,15 @@ export function discoveryDayStore(db: SupabaseClient) {
        the partner rule lists partners only (collect-store.ts PARTNER_TYPES). Read on production at 03:44: every one of
        the 146 such waits came from a source that is not a partner (121 subscription feeds, 25 manual research), so the
        check read 2, 2 and 9 'held without a reason' for nights whose reason was known. Only a partner's find that still
-       waits with no doubt named is unexplained, and only that is counted. */
+       waits with no doubt named is unexplained, and only that is counted.
+       SUPERSEDED (Lawal's 19:42 (2) of 5 December 2026, "no 'held for a person'; a held item carries its next check time
+       and owner", over the PM's ruling above by LAW 56's order; lessons register row 89): narrowed to partners, this check
+       never counted the 143 waiting rows production held with no reason that evening, 58 of them Comedy Republic nights
+       its own rule should have published. Every waiting find with no reason is counted again, whatever its source, so a
+       silent hold fails check c until the engine gives it its reason or decides it. The ruling above stays as the record. */
     const heldWithoutReason = await count(
       'the nights held without a reason',
-      db.from('listing_candidates').select('id, listing_sources!inner(source_type)', { count: 'exact', head: true }).eq('status', 'waiting').gte('found_at', from).lt('found_at', to).eq('reasons', '{}')
-        .in('listing_sources.source_type', [...PARTNER_TYPES]),
+      db.from('listing_candidates').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gte('found_at', from).lt('found_at', to).eq('reasons', '{}'),
     )
     /* The organisers the engine entered that day, the platform's own listings organisation never among them. */
     const { data: entered, error: oErr } = await db.from('organisers').select('id').gte('created_at', from).lt('created_at', to)
