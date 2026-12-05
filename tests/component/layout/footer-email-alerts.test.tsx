@@ -9,4 +9,8 @@ describe('the footer links the email alerts sign up', () => {
   it("'Email alerts' goes to /waitlist", () => {
     expect(DISCOVER).toContainEqual({ label: 'Email alerts', href: '/waitlist' })
   })
+  // The newsletter's page had no link from anywhere on the site (drives run 47469963231); the footer is on every page.
+  it("'Newsletter' goes to /newsletter", () => {
+    expect(DISCOVER).toContainEqual({ label: 'Newsletter', href: '/newsletter' })
+  })
 })

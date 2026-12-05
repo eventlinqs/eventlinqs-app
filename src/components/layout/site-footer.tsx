@@ -45,6 +45,10 @@ export const DISCOVER = [
   // The email alerts sign up (the CONTROLLER's 22:06 of 4 November 2026): the one real sign up, with its versioned
   // consent, Resend confirmation and one click unsubscribe (src/app/waitlist).
   { label: 'Email alerts',      href: '/waitlist' },
+  // The newsletter's own page, THE WEEK and THE WEEKEND per city (law 45). Nothing on the site linked to it, so a page
+  // we want ranked was an orphan: the security release's drives, run 47469963231, "/newsletter is classed always ...
+  // and NOTHING on the crawled site links to it". The brief's section 7 places a signup on every high intent page.
+  { label: 'Newsletter',        href: '/newsletter' },
 ]
 
 export const COMMUNITIES = [

@@ -123,6 +123,7 @@ import { shownVenueName } from '@/lib/venues/shown-venue-name'
 import { WalkInEventPage } from '@/components/events/walk-in/walk-in-event-page'
 import { ReportListingLink } from '@/components/events/report-listing-link'
 import { listingClaimable } from '@/lib/listings/claimable'
+import { isPublicEventRow } from '@/lib/events/public-visibility'
 // Why ISR: every published event detail page is the same for all anonymous
 // visitors, so the shell ships as static HTML (revalidated every 5 minutes
 // from Postgres). Personalisation that previously made this dynamic
@@ -1148,7 +1149,12 @@ export default async function EventDetailPage({ params }: Props) {
   const emitSchema = Boolean(event.organisation) && eventBannerState !== 'archived'
   // The claim line shows exactly where the claim page would accept the claim (src/lib/listings/claimable.ts).
   const claimLineShown =
-    (await listingClaimsPromise) && listingClaimable({ listingSource: event.listing_source, hasVenue: Boolean(event.venue_id) })
+    (await listingClaimsPromise) &&
+    listingClaimable({
+      listingSource: event.listing_source,
+      hasVenue: Boolean(event.venue_id),
+      publiclyVisible: isPublicEventRow(event, now, { includeExternal: true }),
+    })
 
   return (
     <div className="min-h-screen bg-canvas">
