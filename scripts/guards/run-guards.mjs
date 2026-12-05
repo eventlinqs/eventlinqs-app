@@ -717,6 +717,8 @@
  *                              (LAW 24 retired, Lawal 15 November 2026)
  *   no-filler-in-event-collections  no public collection draws an invitation or any card
  *   forms-say-only-what-happened  no form sends a visitor to a mail app or thanks them from a timer
+ *   admin-presses-show-pending  every admin press in a form that runs an action shows its pending state
+ *                              and refuses a second press (Lawal, 5 December 2026, 10:14, section 27)
  *   no-photo-credit-on-pages  no event page or card prints a photo credit line (law 17 (d), 19 November 2026)
  *                              made from a count, and an empty rail is hidden
  *                              (31 October 2026, Lawal's emergency correction)
@@ -2118,6 +2120,11 @@ const GUARDS = [
   // link and said 'Message received' whatever happened. No form hands a visitor to a mail app or thanks them from a
   // timer. Drilled red on the old contact form.
   'scripts/guards/forms-say-only-what-happened.mjs',
+  // 5 December 2026, EL COMPLETION (Lawal 10:14, section 27; lessons register row 36): his Check and approve on
+  // /admin/social seemed to do nothing, and 31 more bare presses stood in 18 admin files. Every press in an admin form
+  // that runs an action is the shared PendingButton or manages its own pending state, and the two shared presses keep
+  // theirs. Drilled red on the comms page.
+  'scripts/guards/admin-presses-show-pending.mjs',
   // 21 November 2026, WINDOW 5C (law 17 (d) as narrowed by Lawal, 19 November 2026: "You don't put no photo credit"):
   // the event page, the gallery, the walk-in page and the guide cards still printed the register's credit. No page or
   // component a visitor sees calls creditLine or prints a recorded organiser credit; licence credits come from their

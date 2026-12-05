@@ -31,6 +31,9 @@ const root = process.cwd()
 const FIXTURE = process.env.SOCIAL_GO_FIXTURE ?? join(root, 'tests', 'fixtures', 'social', 'approved-pieces-18nov.json')
 const LIVE = process.env.SOCIAL_GO_LIVE === '1'
 const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Fixture
+// The 18 November fixture was read before the publish path read decisions (5 December 2026, lessons register row 43:
+// a rejection stops its pending publication): it holds none, so each approval in it stands. A fixture read after that
+// carries its own social_piece_decisions.
 const hoisted = vi.hoisted(() => ({ links: [] as Record<string, unknown>[] }))
 hoisted.links.push(...(fixture.booking_links ?? []))
 
@@ -120,7 +123,7 @@ function servedWith(answers: Record<string, number>) {
 const served = servedWith(measured)
 
 /** publishDuePieces itself over the fixture's rows, with a recording publisher; each row starts 'scheduled'. */
-async function runPath(fetcher: ((url: string) => Promise<Response>) | undefined) {
+async function runPath(fetcher: ((url: string) => Promise<Response>) | undefined, decisions: Row[] = []) {
   const { publishDuePieces } = await import('@/lib/social/store')
   const tables: Record<string, Row[]> = {
     feature_flags: fixture.feature_flags ?? [],
@@ -128,6 +131,7 @@ async function runPath(fetcher: ((url: string) => Promise<Response>) | undefined
     social_pieces: fixture.social_pieces ?? [],
     social_piece_revisions: fixture.social_piece_revisions ?? [],
     social_piece_approvals: fixture.social_piece_approvals ?? [],
+    social_piece_decisions: [...(fixture.social_piece_decisions ?? []), ...decisions],
     events: fixture.events ?? [],
     venue_distribution_off: (fixture.venue_distribution_off ?? []) as Row[],
   }
@@ -204,6 +208,7 @@ describe('the whole publish path on every approved piece', () => {
       social_pieces: fixture.social_pieces ?? [],
       social_piece_revisions: fixture.social_piece_revisions ?? [],
       social_piece_approvals: fixture.social_piece_approvals ?? [],
+      social_piece_decisions: fixture.social_piece_decisions ?? [],
       events: fixture.events ?? [],
       venue_distribution_off: (fixture.venue_distribution_off ?? []) as Row[],
     }
@@ -283,6 +288,7 @@ describe('the whole publish path on every approved piece', () => {
       social_pieces: fixture.social_pieces ?? [],
       social_piece_revisions: fixture.social_piece_revisions ?? [],
       social_piece_approvals: fixture.social_piece_approvals ?? [],
+      social_piece_decisions: fixture.social_piece_decisions ?? [],
       events: fixture.events ?? [],
       venue_distribution_off: (fixture.venue_distribution_off ?? []) as Row[],
     }
@@ -335,6 +341,7 @@ describe.skipIf(LIVE)('section 5 of the hardening order: one network failing, a 
       social_pieces: fixture.social_pieces ?? [],
       social_piece_revisions: fixture.social_piece_revisions ?? [],
       social_piece_approvals: fixture.social_piece_approvals ?? [],
+      social_piece_decisions: fixture.social_piece_decisions ?? [],
       events: fixture.events ?? [],
       venue_distribution_off: (fixture.venue_distribution_off ?? []) as Row[],
     }
@@ -403,4 +410,31 @@ describe.skipIf(LIVE)('section 5 of the hardening order: one network failing, a 
     await publishDuePieces(t.db as never, new Date(slot + 10 * 60_000), { siteOrigin: 'https://www.eventlinqs.com.au', publisher, fetcher: served })
     expect(sent.filter((k) => k === key)).toHaveLength(1)
   }, 120_000)
+})
+
+describe('an objection on the whole publish path (lessons register row 43; Lawal 10:14 section 8)', () => {
+  it('a rejection recorded after its approval holds that piece, and only that piece, before the publisher', async () => {
+    const fetcher = LIVE ? undefined : served
+    const base = await runPath(fetcher)
+    expect(base.given.length).toBeGreaterThan(0)
+    const target = base.given[0].pieceId
+    const sentBefore = base.given.filter((g) => g.pieceId === target).length
+    const approval = (fixture.social_piece_approvals ?? []).filter((a) => a.piece_id === target).sort((a, b) => Number(b.revision) - Number(a.revision))[0]
+    expect(approval).toBeDefined()
+    const decidedAt = new Date(Date.parse(String(approval.approved_at)) + 60_000).toISOString()
+    const objected = await runPath(fetcher, [{ piece_id: target, revision: approval.revision, decision: 'rejected', reason: 'Wrong night', decided_at: decidedAt }])
+    expect(objected.given.filter((g) => g.pieceId === target)).toEqual([])
+    expect(objected.given.length).toBe(base.given.length - sentBefore)
+    const withdrawn = objected.out.held.filter((h) => h.includes('rejected by a person') && h.includes('"Wrong night"'))
+    expect(withdrawn.length).toBe(sentBefore)
+  })
+  it('a rejection of an earlier version, before the approval, does not stop it', async () => {
+    const fetcher = LIVE ? undefined : served
+    const base = await runPath(fetcher)
+    const target = base.given[0].pieceId
+    const approval = (fixture.social_piece_approvals ?? []).filter((a) => a.piece_id === target).sort((a, b) => Number(b.revision) - Number(a.revision))[0]
+    const earlier = new Date(Date.parse(String(approval.approved_at)) - 60_000).toISOString()
+    const stale = await runPath(fetcher, [{ piece_id: target, revision: Number(approval.revision) - 1, decision: 'rejected', reason: 'Old draft', decided_at: earlier }])
+    expect(stale.given.map((g) => `${g.pieceId} ${g.platform}`).sort()).toEqual(base.given.map((g) => `${g.pieceId} ${g.platform}`).sort())
+  })
 })

@@ -13,6 +13,8 @@ import { CHECK_ITEMS } from '@/lib/social/studio-check'
 import { readStudioProofs, type StudioProof, type StudioProofs } from '@/lib/social/studio-proof'
 import { readReliability, reliabilityLine, type Reliability } from '@/lib/social/scorecard'
 import { CopyLinkButton } from '@/components/launch-kit/copy-link-button'
+import { PendingButton } from '@/components/admin/ui/pending-button'
+import { AdminToast } from '@/components/admin/ui/admin-toast'
 import { FORMAT_NAME, cadenceLine, nextAllowed, type CadenceRule, type SocialFormat } from '@/lib/social/cadence'
 import {
   addAssetAction,
@@ -94,9 +96,9 @@ function Post({ p }: { p: PostRow }) {
               </label>
               <textarea id={`words-${p.id}`} name="caption" data-words defaultValue={p.draft?.caption ?? `\n\n${p.link}`} rows={9} className={`mt-1 ${FIELD}`} />
               <p className="mt-1 text-xs text-[var(--admin-muted)]">Keep the link {p.link}. Every number must be one the listing holds.</p>
-              <button type="submit" data-press="words" className={`mt-2 ${QUIET}`}>
+              <PendingButton press="words" pending="Keeping your words" className={`mt-2 ${QUIET}`}>
                 Keep these words
-              </button>
+              </PendingButton>
             </form>
             <div className="mt-3 flex flex-wrap gap-3">
               <a href={`${card}?download=1`} className={QUIET} data-press="download">
@@ -105,9 +107,9 @@ function Post({ p }: { p: PostRow }) {
               {p.draft !== null && p.approvedAt === null ? (
                 <form action={approveAction}>
                   <input type="hidden" name="draft" value={p.draft.id} />
-                  <button type="submit" data-press="approve" className={BUTTON}>
+                  <PendingButton press="approve" pending="Approving" className={BUTTON}>
                     Approve version {p.draft.version}
-                  </button>
+                  </PendingButton>
                 </form>
               ) : null}
             </div>
@@ -118,9 +120,9 @@ function Post({ p }: { p: PostRow }) {
                   Approved {formatPlatformDateTime(p.approvedAt)}. Posted? Paste its address
                   <input name="url" type="url" required placeholder="https://www.instagram.com/p/" data-posted-url className={`mt-1 ${FIELD}`} />
                 </label>
-                <button type="submit" data-press="posted" className={BUTTON}>
+                <PendingButton press="posted" pending="Recording" className={BUTTON}>
                   Record it
-                </button>
+                </PendingButton>
               </form>
             ) : null}
           </>
@@ -232,7 +234,10 @@ function StudioProofView({ proof }: { proof: StudioProof }) {
 }
 
 /** One piece of the week's campaign, phone ready, with its picks, its history and every decision on it (A6, B4, K6, K7). */
-function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
+/** What a press on this piece did (actions.ts pressAddress: ?at=<piece>), said at its top, where the page lands. */
+type PressSaid = { readonly words: string; readonly tone: 'ok' | 'refused' }
+
+function Piece({ p, proof, said }: { p: PieceRow; proof?: StudioProof; said?: PressSaid }) {
   const r = p.revision
   const plain = piecePlainState({
     state: p.state,
@@ -254,6 +259,11 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
         </span>
       </div>
       <p data-plain-why className="mt-1 text-sm text-[var(--admin-soft)]">{plain.why}</p>
+      {said ? (
+        <p role={said.tone === 'ok' ? 'status' : 'alert'} data-piece-said={said.tone} className={said.tone === 'ok' ? 'mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800' : 'mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-800'}>
+          {said.words}
+        </p>
+      ) : null}
       {p.schedule.length > 0 && p.state !== 'gone' ? (
         <p data-schedule className="mt-2 text-sm text-[var(--admin-soft)]">
           {p.schedule
@@ -295,9 +305,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
                       Why leave it out
                     </label>
                     <input id={`out-${p.id}-${pick.eventId}`} name="reason" required minLength={3} placeholder="Why leave it out" className={`${FIELD} max-w-[180px]`} />
-                    <button type="submit" data-press="leave-out" className={QUIET}>
+                    <PendingButton press="leave-out" pending="Leaving it out" className={QUIET}>
                       Leave out
-                    </button>
+                    </PendingButton>
                   </form>
                 )}
               </li>
@@ -339,9 +349,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
             <div className="mt-2 flex flex-wrap gap-2">
               <CopyLinkButton url={r.versions[platform].caption} label={`Copy the ${platform === 'instagram' ? 'Instagram' : 'Facebook'} words`} variant="dark" />
               {p.state === 'gone' ? null : (
-                <button type="submit" data-press="edit-words" className={QUIET}>
+                <PendingButton press="edit-words" pending="Keeping your edit" className={QUIET}>
                   Keep my edit
-                </button>
+                </PendingButton>
               )}
             </div>
           </form>
@@ -367,9 +377,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
         {p.state === 'drafted' ? (
           <form action={approvePieceAction}>
             <input type="hidden" name="piece" value={p.id} />
-            <button type="submit" data-press="approve-piece" className={BUTTON}>
+            <PendingButton press="approve-piece" pending="Checking and approving" className={BUTTON}>
               Check and approve
-            </button>
+            </PendingButton>
           </form>
         ) : null}
         {p.state === 'approved' ? (
@@ -378,9 +388,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
             {p.kind === 'partner_kit' ? (
               <>
                 <input type="hidden" name="url" value="sent" />
-                <button type="submit" data-press="sent" className={BUTTON}>
+                <PendingButton press="sent" pending="Recording" className={BUTTON}>
                   I sent it
-                </button>
+                </PendingButton>
               </>
             ) : (
               <>
@@ -388,9 +398,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
                   The post&apos;s address
                 </label>
                 <input id={`gone-${p.id}`} name="url" type="url" required placeholder="https://www.instagram.com/p/" className={`${FIELD} max-w-xs`} />
-                <button type="submit" data-press="piece-posted" className={BUTTON}>
+                <PendingButton press="piece-posted" pending="Recording" className={BUTTON}>
                   Record it
-                </button>
+                </PendingButton>
               </>
             )}
           </form>
@@ -409,9 +419,9 @@ function Piece({ p, proof }: { p: PieceRow; proof?: StudioProof }) {
                 {placeholder}
               </label>
               <input id={`${press}-${p.id}`} name="reason" required minLength={3} placeholder={placeholder} className={`${FIELD} max-w-[220px]`} />
-              <button type="submit" data-press={press} className={QUIET}>
+              <PendingButton press={press} pending={press === 'reject-piece' ? 'Rejecting' : 'Regenerating'} className={QUIET}>
                 {label}
-              </button>
+              </PendingButton>
             </form>
           ))}
         </div>
@@ -441,10 +451,12 @@ function CampaignSection({
   campaign,
   requests,
   studio,
+  pressed,
 }: {
   campaign: { weekStart: string; pieces: PieceRow[]; excluded: string[] } | null
   requests: { eventTitle: string; hostName: string; message: string | null }[]
   studio: StudioProofs & { readonly unread?: string }
+  pressed: (PressSaid & { readonly piece: string }) | null
 }) {
   return (
     <section data-section="campaign" className="mb-8">
@@ -452,15 +464,15 @@ function CampaignSection({
         <h2 className="font-display text-lg font-semibold text-[var(--admin-ink)]">This week&apos;s campaign</h2>
         <div className="flex flex-wrap items-center gap-2">
           <form action={planWeekAction}>
-            <button type="submit" data-press="plan-campaign" className={QUIET}>
+            <PendingButton press="plan-campaign" pending="Planning the week" className={QUIET}>
               Plan this week
-            </button>
+            </PendingButton>
           </form>
           {campaign !== null && campaign.pieces.some((p) => p.state === 'drafted') ? (
             <form action={approveWeekAction}>
-              <button type="submit" data-press="approve-week" className={BUTTON}>
+              <PendingButton press="approve-week" pending="Checking and approving" className={BUTTON}>
                 Check and approve every piece waiting
-              </button>
+              </PendingButton>
             </form>
           ) : null}
         </div>
@@ -478,7 +490,7 @@ function CampaignSection({
       ) : (
         <ul className="space-y-4">
           {campaign.pieces.map((p) => (
-            <Piece key={p.id} p={p} proof={studio.byPiece.get(p.id)} />
+            <Piece key={p.id} p={p} proof={studio.byPiece.get(p.id)} said={pressed?.piece === p.id ? pressed : undefined} />
           ))}
         </ul>
       )}
@@ -593,9 +605,9 @@ function RegisterSection({ assets }: { assets: AssetRow[] }) {
           <input name="archival" type="checkbox" value="yes" /> An earlier edition&apos;s image (labelled archival)
         </label>
         <div className="md:col-span-2">
-          <button type="submit" data-press="add-asset" className={BUTTON}>
+          <PendingButton press="add-asset" pending="Adding" className={BUTTON}>
             Keep as pending
-          </button>
+          </PendingButton>
         </div>
       </form>
       {assets.length === 0 ? (
@@ -645,9 +657,9 @@ function RegisterSection({ assets }: { assets: AssetRow[] }) {
                         ))}
                     </select>
                   </label>
-                  <button type="submit" data-press="asset-withdraw" className={QUIET}>
+                  <PendingButton press="asset-withdraw" pending="Withdrawing" className={QUIET}>
                     Withdraw
-                  </button>
+                  </PendingButton>
                 </form>
               )}
               {a.approvalStatus === 'pending' ? (
@@ -656,9 +668,9 @@ function RegisterSection({ assets }: { assets: AssetRow[] }) {
                     <form key={d} action={decideAssetAction}>
                       <input type="hidden" name="asset" value={a.id} />
                       <input type="hidden" name="decision" value={d} />
-                      <button type="submit" data-press={`asset-${d}`} className={d === 'approved' ? BUTTON : QUIET}>
+                      <PendingButton press={`asset-${d}`} pending={d === 'approved' ? 'Approving' : 'Refusing'} className={d === 'approved' ? BUTTON : QUIET}>
                         {d === 'approved' ? 'Approve' : 'Refuse'}
-                      </button>
+                      </PendingButton>
                     </form>
                   ))}
                 </div>
@@ -763,11 +775,14 @@ function ImageRightsSection({ report }: { report: ImageRightsReport }) {
   )
 }
 
-export default async function AdminSocialPage({ searchParams }: { searchParams: Promise<{ said?: string }> }) {
+export default async function AdminSocialPage({ searchParams }: { searchParams: Promise<{ said?: string; tone?: string; at?: string }> }) {
   const session = await requireAdminSession()
   if (!can(session, 'admin.network.manage')) redirect('/admin')
   await recordAuditEvent({ action: 'admin.social.view', session })
-  const { said } = await searchParams
+  const { said, tone: toneParam, at } = await searchParams
+  // The press's tone (actions.ts pressAddress): a refusal is said as one; an address without a tone is the older form.
+  const tone: 'ok' | 'refused' = toneParam === 'refused' ? 'refused' : 'ok'
+  const pressed = said !== undefined && typeof at === 'string' && /^[0-9a-f-]{36}$/i.test(at) ? { piece: at, words: said, tone } : null
 
   const db = createAdminClient()
   const now = new Date()
@@ -813,8 +828,9 @@ export default async function AdminSocialPage({ searchParams }: { searchParams: 
         </p>
       </header>
 
+      <AdminToast said={toneParam ? (said ?? null) : null} tone={tone} />
       {said === undefined ? null : (
-        <p role="status" data-said className="mb-6 max-w-2xl rounded-lg border border-[var(--admin-line)] bg-[var(--admin-tint)] p-4 text-sm text-[var(--admin-ink)]">
+        <p role={tone === 'ok' ? 'status' : 'alert'} data-said={tone} className={tone === 'ok' ? 'mb-6 max-w-2xl rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-800' : 'mb-6 max-w-2xl rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-800'}>
           {said}
         </p>
       )}
@@ -825,7 +841,7 @@ export default async function AdminSocialPage({ searchParams }: { searchParams: 
 
       <TargetsSection targets={targets} />
 
-      <CampaignSection campaign={campaign} requests={requests} studio={studio} />
+      <CampaignSection campaign={campaign} requests={requests} studio={studio} pressed={pressed} />
 
       <ImageRightsSection report={imageRights} />
 
@@ -856,9 +872,9 @@ export default async function AdminSocialPage({ searchParams }: { searchParams: 
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-semibold text-[var(--admin-ink)]">To post this week</h2>
           <form action={planWeekAction}>
-            <button type="submit" data-press="plan" className={QUIET}>
+            <PendingButton press="plan" pending="Planning" className={QUIET}>
               Plan this week&apos;s posts
-            </button>
+            </PendingButton>
           </form>
         </div>
         {waiting.length === 0 ? (

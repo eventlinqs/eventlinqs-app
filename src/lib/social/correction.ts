@@ -40,6 +40,10 @@ export type CorrectionAction = 'expire' | 'redraw' | 'wait'
 /** One refusal, read: its code, whether a correction exists, and which. Pure. */
 export function failureOf(reason: string): { readonly code: FailureCode; readonly action: CorrectionAction } {
   if (/\[timing\] EXPIRED|is never published/i.test(reason)) return { code: 'EVENT_EXPIRED', action: 'expire' }
+  // A night the facts gate no longer reads as public and still to come (intake.ts factFaults: ended, sold out, unpublished or
+  // out of a guide city) can never be promoted by this version: the Friday night left in Saturday's weekend carousel
+  // (production, 5 December 2026: 9a7ea5ed, 'Vince Jones- JL Room') was read as UNKNOWN and waited for a person.
+  if (/\[facts\][^\n]*not read as a public night still to come/.test(reason)) return { code: 'EVENT_EXPIRED', action: 'expire' }
   if (/not yet looked at and passed as printing no photo credit/.test(reason)) return { code: 'ASSET_UNREAD', action: 'wait' }
   if (/^The code in force would draw it again: \[language\]/.test(reason)) return { code: 'TITLE_FORMAT_INVALID', action: 'redraw' }
   if (/^The code in force would draw it again/.test(reason) || /a day already over; draw it again/.test(reason)) return { code: 'CODE_CHANGED', action: 'redraw' }
