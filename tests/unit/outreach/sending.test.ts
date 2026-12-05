@@ -191,10 +191,12 @@ type Conversation = {
 }
 function standardDb(
   mode: string,
-  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string } = {},
+  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string; organisationReplies?: { contact_id: string; received_at: string; outcome?: string }[] } = {},
 ) {
   return fakeDb((call, shape) => {
     const has = (k: string, v?: unknown) => call.filters.some(([fk, fv]) => fk === k && (v === undefined || fv === v))
+    // THE ORGANISATION'S REPLIES, read by the organiser's contacts (in) by the one first letter rule and the contact policy.
+    if (opts.organisationReplies && call.table === 'outreach_replies' && call.op === 'select' && has('in:contact_id')) return { data: opts.organisationReplies, error: null }
     // THE CONVERSATION: read by the contact (eq), where the contact policy reads by organiser (in).
     if (call.table === 'outreach_touches' && call.op === 'select' && has('eq:state', 'sent') && has('eq:contact_id')) return { data: opts.conversation?.ours ?? [], error: null }
     if (call.table === 'outreach_replies' && call.op === 'select' && has('eq:contact_id')) return { data: opts.conversation?.theirs ?? [], error: null }
@@ -636,5 +638,40 @@ describe('the page read again at send (A1)', () => {
     const r = await t.run()
     expect(t.asked).toEqual([])
     expect(r.sent).toEqual(['q-ok'])
+  })
+})
+
+/*
+ * THE ONE FIRST LETTER RULE, BOTH SIDES, AT THE ONE SEND PATH (Lawal's 19:35 of 5 December 2026, condition 3: "The one
+ * first letter rule refuses only unsolicited acquisition repeats. It never blocks a reply, a follow up they asked for,
+ * activation, or a relationship under way. Tests prove both sides."). The rule runs on a step 1 letter only (sender.ts),
+ * and the database keeps step for cadence alone (outreach_touches_step_is_cadence, read on production at 21:26 that
+ * night: "CHECK (((purpose = 'cadence'::text) = (step IS NOT NULL)))", no step 1 row of any other purpose), so an answer
+ * and a relationship message can never meet it. One run, one organisation that has written back: the answer and the
+ * relationship message leave; the cold first letter is refused by the rule, in its words.
+ */
+describe('the one first letter rule refuses a cold repeat and never a reply or a relationship under way', () => {
+  beforeEach(() => clearRecordedOutreachMail())
+  const RECEIVED = '2026-10-28T18:00:00Z'
+  const REPLIED = [{ contact_id: 'c-ok', received_at: '2026-10-27T22:00:00Z', outcome: 'interested' }]
+  const answer = { ...QUEUED[0], id: 'q-answer', purpose: 'reply', step: null, comms_category: 'ACQ', in_reply_to: '<theirs@eventlinqs.com>' }
+  const partner = { ...QUEUED[0], id: 'q-partner', purpose: 'relationship', step: null, comms_category: 'ACQ', subject: 'Your next night' }
+  const cold = { ...QUEUED[0], id: 'q-cold', purpose: 'cadence', step: 1, comms_category: 'ACQ', subject: 'Sell your nights on EventLinqs' }
+
+  test('after their reply: the answer and the relationship message leave; the cold first letter is voided by the rule', async () => {
+    const { db, calls } = standardDb('test', { queued: [answer, partner, cold], receivedAt: RECEIVED, organisationReplies: REPLIED })
+    const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect([...r.sent].sort()).toEqual(['q-answer', 'q-partner'])
+    expect(r.refused).toEqual([{ id: 'q-cold', reason: expect.stringMatching(/^they have replied \(sam@eventlinqs\.com, 2026-10-27T22:00:00Z\)/) }])
+    const voided = calls.filter((c) => c.table === 'outreach_touches' && c.op === 'update' && (c.payload as { state?: string }).state === 'void')
+    expect(voided.map((c) => c.filters.find(([k]) => k === 'eq:id')?.[1])).toEqual(['q-cold'])
+    expect(recordedOutreachMail()).toHaveLength(2)
+  })
+
+  test('before any reply or letter: the cold first letter is the one first letter, and leaves', async () => {
+    const { db } = standardDb('test', { queued: [cold] })
+    const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.sent).toEqual(['q-cold'])
+    expect(r.refused).toEqual([])
   })
 })
