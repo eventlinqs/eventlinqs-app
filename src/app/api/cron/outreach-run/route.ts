@@ -5,6 +5,7 @@ import { getSiteUrl } from '@/lib/site-url'
 import { graphConfigFromEnv, graphReadInbox } from '@/lib/outreach/graph'
 import { OUR_MAILBOXES } from '@/lib/outreach/addresses'
 import { handleInbox, type InboxIntake } from '@/lib/outreach/replies'
+import { sendFounderNotices } from '@/lib/comms/business-inbox'
 import { graphPhotoBytes, graphPhotosOf } from '@/lib/comms/inbound-attachments'
 import { mediaDeps } from '@/lib/listings/organiser-media'
 import { judgePlays, planDms, planPlays, planRelationship, playDecisionLines, queueLine, type PlayReport } from '@/lib/outreach/planner'
@@ -108,12 +109,33 @@ async function handleGET(request: NextRequest) {
       if (!isStepFault(plays)) for (const line of playDecisionLines(plays as PlayReport[])) console.log(`[cron/outreach-run] ${line}`)
       dms = await isolated(RUN, 'drafting the DMs', () => planDms(db, { now, origin, actingUser }))
       partners = await isolated(RUN, "the partners' messages", () => planRelationship(db, { now, origin, actingUser }))
-    } else if (sender.data.mode === 'hold') {
-      inbox = 'not read: the sender is on hold'
-      plays = 'not planned: the sender is on hold'
-      judged = 'not judged: the sender is on hold'
-      dms = 'not drafted: the sender is on hold'
-      partners = 'not drafted: the sender is on hold'
+    } else {
+      if (sender.data.mode === 'hold') {
+        plays = 'not planned: the sender is on hold'
+        judged = 'not judged: the sender is on hold'
+        dms = 'not drafted: the sender is on hold'
+        partners = 'not drafted: the sender is on hold'
+      }
+      // THE BUSINESS INBOX NEVER WAITS ON THE SENDER (master order section 9: every inbound message is read and classed):
+      // with the replies engine stopped, both mailboxes are still read and every message no contact of ours wrote is
+      // classed; a contact's message is kept for the replies engine.
+      if (graph) {
+        const read: Record<string, unknown> = {}
+        for (const mailbox of OUR_MAILBOXES) {
+          read[mailbox] = await isolated(RUN, `the business inbox of ${mailbox}`, async () => {
+            const messages = await graphReadInbox({ ...graph, mailbox }, new Date(now.getTime() - INBOX_LOOKBACK_MS).toISOString())
+            return handleInbox(db, messages, { mailbox, origin, actingUser: actingUser ?? '', now, businessOnly: true })
+          })
+        }
+        inbox = read
+      }
+    }
+    // WHAT ONLY LAWAL CAN DO, TO HIM (master order section 9): at once, once before its deadline, once if a stated deadline
+    // passes; each notice claimed on its message's row before it goes (src/lib/comms/business-inbox.ts).
+    const notices = await isolated(RUN, "the founder's notices", () => sendFounderNotices(db, { now, adminUrl: `${origin}/admin/accounts` }))
+    if (!isStepFault(notices)) {
+      for (const line of notices.sent) console.log(`[cron/outreach-run] founder notice sent: ${line}`)
+      for (const line of notices.failed) console.error(`[cron/outreach-run] founder notice failed: ${line}`)
     }
 
     // LAWAL'S SENT ITEMS (Release 2, item 5): what he sent from the outreach mailbox, recorded on each organiser's
@@ -274,6 +296,7 @@ async function handleGET(request: NextRequest) {
     // the phase this quarter hour holds, the letters this run sent as its units.
     // Every step this run contained, by name: a mailbox's read, the plays, the DMs, the partners (F1), the engine's re-read (F5).
     const faults = [...(typeof inbox === 'object' && inbox !== null ? Object.values(inbox) : []), judged, plays, dms, partners, recheck, lapsed].filter(isStepFault)
+    if (isStepFault(notices)) faults.push(notices)
     const outreachPhase = outreachPhaseAt(melbourneMinutes(now))
     if (outreachPhase) {
       const report = sent as { sent?: readonly unknown[]; failed?: readonly unknown[]; refused?: readonly unknown[]; note?: string }
@@ -293,7 +316,7 @@ async function handleGET(request: NextRequest) {
     // no new cron. A failed read or write is named in the answer and never stops the run above.
     const watchdog = await recordMissedRuns(db, now)
     if ('unread' in watchdog) console.error('[cron/outreach-run] the missed-run alarm could not run:', watchdog.unread)
-    return NextResponse.json({ ok: true, faults, dns, inbox, judged, plays, dms, partners, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
+    return NextResponse.json({ ok: true, faults, dns, inbox, notices, judged, plays, dms, partners, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
   } catch (err) {
     console.error('[cron/outreach-run] failed:', err)
     return NextResponse.json({ error: 'outreach run failed' }, { status: 500 })

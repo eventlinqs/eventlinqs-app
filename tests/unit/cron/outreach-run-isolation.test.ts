@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   throwInboxOf: null as string | null,
   throwPlays: false,
   throwJudging: false,
+  throwNotices: false,
   calls: [] as string[],
   phase: [] as { result: string; failed: boolean }[],
 }))
@@ -32,6 +33,13 @@ vi.mock('@/lib/outreach/graph', () => ({
     h.calls.push(`read ${cfg.mailbox}`)
     if (cfg.mailbox === h.throwInboxOf) throw new Error(`Graph 503 for ${cfg.mailbox}`)
     return []
+  },
+}))
+vi.mock('@/lib/comms/business-inbox', () => ({
+  sendFounderNotices: async () => {
+    h.calls.push('noticed')
+    if (h.throwNotices) throw new Error('outreach_message_mailboxes: boom')
+    return { owed: 0, sent: [], failed: [], taken: 0 }
   },
 }))
 vi.mock('@/lib/outreach/replies', () => ({
@@ -99,6 +107,7 @@ beforeEach(() => {
   h.throwInboxOf = null
   h.throwPlays = false
   h.throwJudging = false
+  h.throwNotices = false
   h.calls = []
   h.phase = []
   process.env.CRON_SECRET = 'sekret'
@@ -122,7 +131,7 @@ describe('one failure is contained; the outreach run goes on', () => {
     const body = await res.json()
     expect(body.inbox['lawal@eventlinqs.com']).toEqual({ error: 'Graph 503 for lawal@eventlinqs.com', step: 'the inbox of lawal@eventlinqs.com' })
     expect(h.calls).toContain('handled hello@eventlinqs.com')
-    expect(h.calls).toEqual(expect.arrayContaining(['judged', 'planned', 'dms', 'partners', 'sender']))
+    expect(h.calls).toEqual(expect.arrayContaining(['judged', 'planned', 'dms', 'partners', 'sender', 'noticed']))
     expect(body.faults).toEqual([{ error: 'Graph 503 for lawal@eventlinqs.com', step: 'the inbox of lawal@eventlinqs.com' }])
     expect(h.phase).toHaveLength(1)
     expect(h.phase[0].failed).toBe(true)
@@ -143,6 +152,16 @@ describe('one failure is contained; the outreach run goes on', () => {
     const res = await GET(req)
     expect(res.status).toBe(200)
     expect(h.calls).toEqual(expect.arrayContaining(['planned', 'sender']))
+  })
+
+  test("the founder's notices throw: the sender still sends, and the run names the fault", async () => {
+    h.throwNotices = true
+    const res = await GET(req)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(h.calls).toEqual(expect.arrayContaining(['handled hello@eventlinqs.com', 'sender', 'noticed']))
+    expect(body.faults).toEqual([{ error: 'outreach_message_mailboxes: boom', step: "the founder's notices" }])
+    expect(h.phase[0].failed).toBe(true)
   })
 
   test('with nothing failing the run names no fault and its phase record is not failed', async () => {

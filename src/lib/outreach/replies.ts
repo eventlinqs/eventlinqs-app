@@ -26,6 +26,8 @@ import { keepEmailedImages, recordEmailedYes, type EmailedFile, type EmailedMess
 import { readPlatformOrganiserIds } from '@/lib/growth/platform-organiser'
 import { OUR_MAILBOXES } from './addresses'
 import { asksToBePhoned, PHONE_HELD, statedAddressIn } from './conversation'
+import { classifyBusinessMail, type PlatformRequest } from '@/lib/comms/business-mail'
+import { classBusinessMail, readPlatformRequests } from '@/lib/comms/business-inbox'
 
 type Admin = SupabaseClient<Database>
 
@@ -237,7 +239,15 @@ export type InboxReport = {
   failed: { messageId: string | null; error: string }[]
   /** Each message that matched no thread or contact of ours: recorded, and listed by the leads watch (the PM's 16:28, item 3). */
   unmatchedMessages?: { messageId: string | null; from: string; subject: string; receivedAt: string }[]
+  /** THE BUSINESS INBOX (master order section 9): each message no contact of ours wrote, counted by its class. */
+  business?: Record<string, number>
 }
+
+/**
+ * The classes of a machine-sent message (Auto-Submitted) that the business inbox keeps: a platform's, one at stake, and a
+ * code nothing in our record asked for (flagged to Lawal, the 12:39 amendment).
+ */
+const KEPT_WHEN_AUTOMATIC: ReadonlySet<string> = new Set(['account_action', 'unrequested', 'legal', 'suspicious', 'platform_notice'])
 
 const OUR_ID = /<[^<>\s]+@eventlinqs\.com>/gi
 
@@ -307,9 +317,32 @@ async function takeAttachments(
 export async function handleInbox(
   db: Admin,
   messages: InboundMessage[],
-  deps: { mailbox: string; origin: string; actingUser: string; now: Date; intake?: InboxIntake },
+  deps: {
+    mailbox: string
+    origin: string
+    actingUser: string
+    now: Date
+    intake?: InboxIntake
+    /**
+     * While the outreach sender is on hold the replies engine does not run, but the business inbox still does (master
+     * order section 9: every inbound message is read and classed): a message from a contact of ours is left for the
+     * replies engine, read again when it runs (the two day look back); every other message is classed.
+     */
+    businessOnly?: boolean
+  },
 ): Promise<InboxReport> {
   const report: InboxReport = { read: messages.length, matched: 0, unmatched: 0, autoReplies: 0, bounces: 0, replies: [], failed: [] }
+  const counted = (klass: string) => ((report.business ??= {})[klass] = (report.business[klass] ?? 0) + 1)
+  // OUR RECORD OF REQUESTS (the 12:39 amendment), read once and only when a code, a sign in or a reset arrives that the
+  // empty record would call UNREQUESTED; a failed read is named in this run's report, and the code stays UNREQUESTED.
+  let requests: Promise<readonly PlatformRequest[]> | null = null
+  const requestsFor = (m: InboundMessage): Promise<readonly PlatformRequest[]> =>
+    classifyBusinessMail({ fromAddress: m.fromAddress, subject: m.subject, text: m.text, receivedAt: m.receivedAt, headers: m.headers }).klass !== 'unrequested'
+      ? Promise.resolve([])
+      : (requests ??= readPlatformRequests(db, deps.now).then((r) => {
+          if (r.fault) report.failed.push({ messageId: null, error: r.fault })
+          return r.requests
+        }))
   for (const m of messages) {
     // ONE MESSAGE IN ITS OWN GUARD (Lawal's 15:14 of 22 November 2026: no individual message may disable a whole
     // operation; the PM's 15:15, F3): a reply that fails to log or act is recorded with its message id and the reason,
@@ -318,6 +351,14 @@ export async function handleInbox(
     if (m.fromAddress === deps.mailbox.toLowerCase()) continue
     const kind = classifyInbound(m)
     if (kind.kind === 'auto_reply') {
+      // A PLATFORM'S MACHINE MAIL IS NOT AN OUT OF OFFICE (lessons register row 49, class search): a verification code or
+      // a billing notice carries Auto-Submitted as an automatic reply does, and was dropped here unread. It is classed;
+      // a person's automatic reply to our letter stays an automatic reply, as before.
+      const business = classifyBusinessMail({ fromAddress: m.fromAddress, subject: m.subject, text: m.text, receivedAt: m.receivedAt, headers: m.headers })
+      if (KEPT_WHEN_AUTOMATIC.has(business.klass)) {
+        counted((await classBusinessMail(db, m, deps.mailbox, null, deps.now, await requestsFor(m))).klass)
+        continue
+      }
       report.autoReplies++
       continue
     }
@@ -327,8 +368,8 @@ export async function handleInbox(
     const touch = match?.touch ?? undefined
 
     if (kind.kind === 'bounce') {
-      if (!touch) {
-        report.unmatched++
+      if (!touch || deps.businessOnly) {
+        if (!touch) report.unmatched++
         await recordReceived(db, m, deps.mailbox, match?.contactId ?? null)
         continue
       }
@@ -347,9 +388,16 @@ export async function handleInbox(
     const contactId = match?.contactId ?? null
     if (!contactId) {
       // NEVER SILENTLY DROPPED (the PM's 16:28, item 3): recorded unmatched, so the leads watch lists it within the run.
+      // AND CLASSED (master order section 9; lessons register row 49): kept with its class, its deadline and its step,
+      // so what has a deadline becomes a task and what only Lawal can do reaches him (src/lib/comms/business-inbox.ts).
       report.unmatched++
       ;(report.unmatchedMessages ??= []).push({ messageId: m.internetMessageId || null, from: m.fromAddress, subject: m.subject, receivedAt: m.receivedAt })
-      await recordReceived(db, m, deps.mailbox, null)
+      counted((await classBusinessMail(db, m, deps.mailbox, null, deps.now, await requestsFor(m))).klass)
+      continue
+    }
+    if (deps.businessOnly) {
+      // A contact's message, while the sender is on hold: kept, and left for the replies engine.
+      await recordReceived(db, m, deps.mailbox, contactId)
       continue
     }
     report.matched++
