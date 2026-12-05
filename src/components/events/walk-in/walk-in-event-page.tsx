@@ -56,6 +56,7 @@ import { CollaboratorsLine } from '@/components/events/collaborators-line'
 import { HoursList } from './hours-list'
 import { ReportListingLink } from '@/components/events/report-listing-link'
 import { listingClaimable } from '@/lib/listings/claimable'
+import { isPublicEventRow } from '@/lib/events/public-visibility'
 import { shownVenueName } from '@/lib/venues/shown-venue-name'
 
 /**
@@ -140,7 +141,14 @@ export async function WalkInEventPage({ event }: { event: FullEvent }) {
       }}
       pages={pages}
       collaborators={collaborators}
-      claimable={claimsOn && listingClaimable({ listingSource: event.listing_source, hasVenue: Boolean(event.venue_id) })}
+      claimable={
+        claimsOn &&
+        listingClaimable({
+          listingSource: event.listing_source,
+          hasVenue: Boolean(event.venue_id),
+          publiclyVisible: isPublicEventRow(event, now, { includeExternal: true }),
+        })
+      }
     />
   )
 }

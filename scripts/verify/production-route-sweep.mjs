@@ -251,6 +251,18 @@ const NO_ANONYMOUS_VALUE = {
     'shape is tested before every query (an-unsubscribe-link-never-500s), and',
     'scripts/verify/wi1-walk-in-drive.mjs drives a real token, a one-click POST and a mangled link.',
   ].join(' '),
+  '/subscribe/confirm/[token]': [
+    'a sealed confirmation token (src/lib/newsletter/confirm-token.ts, CONFIRM_LINK_DAYS), minted per request and carried',
+    'only in the confirmation email to the person who asked (src/lib/waitlist/confirmation-email.ts, confirmUrl), so no page',
+    'links to it and there is no value an anonymous sweep can hold. Arrived 12 November 2026 (40f35d274) and was UNEXPLAINED',
+    'in drives run 47477125576 on 5 December 2026.',
+  ].join(' '),
+  '/photos/[contact]/[proof]': [
+    "an organiser's photo page, reached only by the secure link in Lawal's own message to that organiser",
+    "(src/lib/outreach/photo-link.ts: the contact's id and a proof from that contact's unsubscribe token); any other address",
+    "is a 404 (readPhotoPage, then notFound), so no page links to it. Arrived 19 November 2026 (571a62cac) and was UNEXPLAINED",
+    'in drives run 47477125576 on 5 December 2026.',
+  ].join(' '),
   '/launch/k/[code]': 'a Launch Kit code, minted when an organiser publishes',
   '/launch/with/[code]': 'the same Launch Kit code',
   '/events/[slug]/holder': 'the holder view of an event, reached with a bearer ticket',

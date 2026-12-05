@@ -48,7 +48,8 @@ export default async function ClaimEventPage({ params }: Props) {
     data: { user },
   } = await supabase.auth.getUser()
   // The one rule the event page's claim line asks too (src/lib/listings/claimable.ts).
-  const claimable = listingClaimable({ listingSource: event.listing_source, hasVenue: Boolean(venue) })
+  // Found through applyPublicEventVisibility above, so the night is publicly visible.
+  const claimable = listingClaimable({ listingSource: event.listing_source, hasVenue: Boolean(venue), publiclyVisible: true })
   const here = `/events/${slug}/claim`
 
   return (

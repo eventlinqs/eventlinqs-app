@@ -1,4 +1,4 @@
-import { listingWindowOrPredicate } from './listing-window'
+import { isStillListed, listingWindowOrPredicate, predicateZone } from './listing-window'
 
 /**
  * WHETHER AN EVENT MAY BE SEEN BY THE PUBLIC. One definition, composed by every
@@ -185,6 +185,38 @@ export function applyPublicEventVisibility<T>(
  */
 export function listingFreshOrPredicate(now: Date = new Date()): string {
   return `listing_fresh_until.is.null,listing_fresh_until.gte.${now.toISOString()}`
+}
+
+/** The columns isPublicEventRow reads; a row read for it carries each of them. */
+export type PublicEventRowFields = {
+  status?: string | null
+  visibility?: string | null
+  external_ticket_url?: string | null
+  listing_fresh_until?: string | null
+  start_date: string
+  end_date?: string | null
+  timezone?: string | null
+}
+
+/**
+ * The same rule for a row already read: true exactly where applyPublicEventVisibility, with the same options, keeps
+ * the row. For a page that reads its event by slug through row security, which admits a published night of any date
+ * and freshness, and must still decide what it offers from the public rule (the claim line: a stale listing's page
+ * showed "Claim it" to a claim page that answered 404, route-sweep on TEST, 5 December 2026).
+ * tests/unit/events/public-event-row.test.ts holds the two together, row by row, against the builder's own filters.
+ */
+export function isPublicEventRow(
+  row: PublicEventRowFields,
+  now: Date = new Date(),
+  options: { includeExternal?: boolean } = {},
+): boolean {
+  if (row.status !== PUBLISHED_STATUS || row.visibility !== PUBLIC_VISIBILITY) return false
+  // The zone the SQL predicate judges the row by, never the row's own when it is outside the list: this must answer as
+  // the claim page's query does (predicateZone).
+  if (!isStillListed({ ...row, timezone: predicateZone(row.timezone) }, now)) return false
+  if (row.listing_fresh_until != null && !(Date.parse(row.listing_fresh_until) >= now.getTime())) return false
+  if (!options.includeExternal && row.external_ticket_url != null) return false
+  return true
 }
 
 /**

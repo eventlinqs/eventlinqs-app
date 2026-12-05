@@ -228,6 +228,19 @@ export function eventZone(timezone: string | null | undefined): string {
 }
 
 /**
+ * The zone listingWindowOrPredicate judges a row with no end_date by: the row's own zone when it is exactly one of
+ * SUPPORTED_EVENT_ZONES (one branch each), otherwise the platform zone (the null branch and the not.in branch).
+ * eventZone keeps any other zone exact, which is right for a narrower filter on rows the database already chose, and
+ * wrong for a judge that must answer as the database does: isPublicEventRow decides whether the event page offers the
+ * claim link, and the claim page reads through the SQL rule. A Europe/London night with no end_date was kept by the
+ * SQL and refused by the own-zone rule for eleven hours of the day (public-event-row.test.ts, heavy run 47481149905,
+ * 5 December 2026).
+ */
+export function predicateZone(timezone: string | null | undefined): string {
+  return timezone != null && (SUPPORTED_EVENT_ZONES as readonly string[]).includes(timezone) ? timezone : PLATFORM_TIME_ZONE
+}
+
+/**
  * The instant this event stops appearing on discovery surfaces.
  *
  * This is the single definition of the rule. The SQL predicate below and
