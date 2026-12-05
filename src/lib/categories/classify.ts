@@ -76,8 +76,16 @@ export const WORD_RULES: readonly { category: GuideCategory; words: readonly str
   { category: 'arts-community', words: ['exhibition', 'gallery', 'art show', 'installation', 'sculpture'] },
   { category: 'education', words: ['talk', 'lecture', 'seminar', 'author', 'book launch', 'panel', 'forum'] },
   { category: 'business-networking', words: ['networking', 'business', 'startup', 'conference'] },
-  { category: 'family', words: ['kids', 'children', 'family', 'toddler', 'toddlers', 'storytime', 'school holiday', 'school holidays'] },
-  { category: 'community', words: ['community', 'meetup', 'volunteer', 'working bee'] },
+  /* The library sessions' own names (master order item 4, 5 December 2026: read on production that morning, 'Baby time',
+     'Preschool story time' and their like waited 'no_category' at Geelong Regional Libraries, 131 nights ahead). */
+  {
+    category: 'family',
+    words: ['kids', 'children', 'family', 'toddler', 'toddlers', 'storytime', 'story time', 'baby time', 'babies', 'rhyme time', 'preschool', 'school holiday', 'school holidays'],
+  },
+  {
+    category: 'community',
+    words: ['community', 'meetup', 'volunteer', 'working bee', 'social group', 'conversation group', 'conversation club', 'book chat', 'book club', 'chess club', 'board game', 'board games', 'knitting', 'crochet'],
+  },
 ]
 
 /** The broad category a reviewer had to use before the precise one existed, for each category added on 1 November 2026. */
