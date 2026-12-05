@@ -14,6 +14,7 @@ import { overallStatus as rollUp, type HealthResult, type Severity } from '@/lib
 import { checkOrderAttribution } from '@/lib/health/attribution-check'
 import { checkMorningReport } from '@/lib/health/report-check'
 import { checkOverdueJobs } from '@/lib/health/overdue-jobs-check'
+import { checkQueuesDraining } from '@/lib/health/queues-draining-check'
 import { sharedRun } from '@/lib/health/shared-run'
 import { readBlotatoTargets } from '@/lib/social/blotato-targets'
 
@@ -754,6 +755,9 @@ export async function runAllChecks(opts?: { drill?: string }): Promise<HealthRes
     // A scheduled job silent since it was due, caught within minutes (automation architecture, sections 26 and 28;
     // master order item 6), not in the next morning's report.
     timed('jobs_overdue', () => checkOverdueJobs(createAdminClient())),
+    // A queue the minute jobs drain that has stopped moving (automation architecture, section 28's growing queue;
+    // master order item 6): a row waiting past the time its drain takes it.
+    timed('queues_draining', () => checkQueuesDraining(createAdminClient())),
   ])
 
   if (!drill) return results
