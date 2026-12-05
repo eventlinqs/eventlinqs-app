@@ -71,7 +71,6 @@ const MON_0700 = new Date('2026-11-22T20:00:00Z')
 const MON_1000 = new Date('2026-11-22T23:00:00Z')
 const SAT_2330 = new Date('2026-11-21T12:30:00Z')
 const FRI_2345 = new Date('2026-11-27T12:45:00Z')
-const SAT_0600 = new Date('2026-11-27T19:00:00Z')
 
 describe('when a law 49 play drafts, and from which moment (lifecycleSlotBase)', () => {
   it('inside the window it drafts now', () => {
@@ -79,12 +78,14 @@ describe('when a law 49 play drafts, and from which moment (lifecycleSlotBase)',
   })
   it('from 23:30 the night before a window it drafts for the window\'s 06:00 opening', () => {
     expect(lifecycleSlotBase(SUN_2330)).toEqual(MON_0600)
-    expect(lifecycleSlotBase(FRI_2345)).toEqual(SAT_0600)
   })
-  it('before 23:30, after the window, and on a night before a day off it drafts nothing', () => {
+  // LAW 55 (Lawal, 28 November 2026, 22:32: "no official communication goes out on weekends"): Saturday is a day off, so
+  // Friday night, like Saturday night, is a night before a day off.
+  it('before 23:30, after the window, and on a night before a day off (Friday and Saturday) it drafts nothing', () => {
     expect(lifecycleSlotBase(SUN_2200)).toBeNull()
     expect(lifecycleSlotBase(new Date(SUN_2330.getTime() - 60_000))).toBeNull()
     expect(lifecycleSlotBase(MON_1000)).toBeNull()
+    expect(lifecycleSlotBase(FRI_2345)).toBeNull()
     expect(lifecycleSlotBase(SAT_2330)).toBeNull()
   })
 })

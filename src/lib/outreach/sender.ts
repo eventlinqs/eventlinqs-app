@@ -17,8 +17,10 @@
  *
  * BUSINESS HOURS IN THE RECIPIENT's ZONE (the plan: "sends spread through business hours in the recipient's timezone"):
  * The sending window, a stored setting (law 44, Lawal's 01:16 of 21 November 2026; outreach_sender.send_days,
- * send_from_minute, send_until_minute; Monday to Saturday, 06:00 to before 09:00 by default), read in the time zone of
- * the city of a venue the organiser runs, else Melbourne.
+ * send_from_minute, send_until_minute; 06:00 to before 09:00 by default), read in the time zone of the city of a venue
+ * the organiser runs, else Melbourne. Its days are Monday to Friday whatever is stored: LAW 55 (Lawal, 28 November 2026,
+ * 22:32, src/lib/comms/law-55.ts) took Saturday out, and at the weekend in Melbourne every letter stays queued for
+ * Monday, an answer to an enquiry on a Saturday and the confirmations the law asks for excepted.
  * The hours are EventLinqs' own choice (UNSOURCED: no rule names them); outside them a message stays queued.
  */
 import { slotDay, slotFromEarlierDay, wordsNameATime } from '@/lib/ops/stale-slot'
@@ -31,7 +33,8 @@ import { isSegmentANight, melbourneDayOf } from './segment-a-letter'
 import { firstLetterBlocked } from './one-first-letter'
 import { FIRST_LETTER_SENT, readFirstLetterRecord } from './first-letter-record'
 import { HELLO_MAILBOX, mailboxFor, OUR_MAILBOXES } from './addresses'
-import { answerMayLeave } from './answer-timing'
+import { ACT_NOW_KEYS, answerMayLeave } from './answer-timing'
+import { holdWords, OFFICIAL_DAYS, officialDays, officialHoldUntil } from '@/lib/comms/law-55'
 import { conversationOf, type ConversationMessage } from './conversation'
 import { isLifecycleKey, lifecycleStillAsks } from './lifecycle-letters'
 import { eventSlugOf, letterExpiry } from './event-validity'
@@ -96,20 +99,26 @@ export function businessHoursApply(address: string | null, testDomain: string | 
  * THE SENDING WINDOW (law 44; Lawal, 21 November 2026, 01:16: "Monday to Saturday we are sending ... Sunday is off ...
  * You send my emails before the start of work hours ... never between nine to five ... as early as six AM"): the days
  * of the week (1 Monday to 7 Sunday) and the minutes of the day, from the first to before the last, in the recipient's
- * city. Stored on outreach_sender; Monday to Saturday, 06:00 to before 09:00, when the row holds none.
+ * city. Stored on outreach_sender; 06:00 to before 09:00 when the row holds none. Its days are narrowed by LAW 55
+ * (Lawal, 28 November 2026, 22:32: "no official communication goes out on weekends") to Monday to Friday.
  */
 export type SendWindow = { readonly days: readonly number[]; readonly fromMinute: number; readonly untilMinute: number }
 
-export const DEFAULT_SEND_WINDOW: SendWindow = { days: [1, 2, 3, 4, 5, 6], fromMinute: 6 * 60, untilMinute: 9 * 60 }
+export const DEFAULT_SEND_WINDOW: SendWindow = { days: [...OFFICIAL_DAYS], fromMinute: 6 * 60, untilMinute: 9 * 60 }
 
-/** The window the sender row holds, else the default; a malformed stored window is never guessed at: the default holds. */
+/**
+ * The window the sender row holds, its weekend days dropped (LAW 55), else the default; a malformed stored window, or one
+ * with no weekday left, is never guessed at: the default holds.
+ */
 export function sendWindowOf(row: { send_days?: readonly number[] | null; send_from_minute?: number | null; send_until_minute?: number | null } | null | undefined): SendWindow {
   const days = row?.send_days
   const from = row?.send_from_minute
   const until = row?.send_until_minute
   if (!Array.isArray(days) || days.length === 0 || !days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)) return DEFAULT_SEND_WINDOW
   if (!Number.isInteger(from) || !Number.isInteger(until) || (from as number) < 0 || (until as number) > 1440 || (from as number) >= (until as number)) return DEFAULT_SEND_WINDOW
-  return { days: [...days], fromMinute: from as number, untilMinute: until as number }
+  const weekdays = officialDays(days)
+  if (weekdays.length === 0) return DEFAULT_SEND_WINDOW
+  return { days: weekdays, fromMinute: from as number, untilMinute: until as number }
 }
 
 const ISO_DAY: Readonly<Record<string, number>> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }
@@ -122,13 +131,13 @@ export function dayAndMinuteIn(at: Date, timeZone: string): { readonly day: numb
   return { day, minute }
 }
 
-/** True inside the sending window in the given zone (by default Monday to Saturday, 06:00 to before 09:00). */
+/** True inside the sending window in the given zone (by default Monday to Friday, 06:00 to before 09:00). */
 export function inBusinessHours(at: Date, timeZone: string, window: SendWindow = DEFAULT_SEND_WINDOW): boolean {
   const { day, minute } = dayAndMinuteIn(at, timeZone)
   return window.days.includes(day) && minute >= window.fromMinute && minute < window.untilMinute
 }
 
-/** The window in words, for a refusal: 'Monday to Saturday, 06:00 to 09:00'. */
+/** The window in words, for a refusal: 'Monday to Friday, 06:00 to 09:00'. */
 export function sendWindowWords(w: SendWindow): string {
   const names = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
   const run = w.days.length > 1 && w.days.every((d, i) => i === 0 || d === w.days[i - 1] + 1)
@@ -150,6 +159,8 @@ export type SenderReport = {
   failed: { id: string; reason: string }[]
   refused: { id: string; reason: string }[]
   outsideHours: number
+  /** LAW 55: why letters counted in outsideHours stay queued at the weekend, and from when they may go. */
+  weekendHold?: string
   /** Law 42: letters whose slot fell on a missed day, re planned to today or held for a redraft, each with its reason. */
   replanned?: string[]
   /**
@@ -351,6 +362,24 @@ export async function runOutreachSender(
     const addressed = await db.from('organiser_contacts').select('address').eq('id', t.contact_id).maybeSingle()
     const hoursApply = businessHoursApply(addressed.data?.address ?? null, sender.data.test_domain)
     const zone = await recipientZone(db, t.contact_id)
+    // AN ANSWER IS NOT OUTREACH (Lawal, 25 November 2026, 14:38 and 15:14; ./answer-timing.ts): read first whether this
+    // message answers one of theirs, and when that arrived.
+    const answered = t.in_reply_to
+      ? await db.from('outreach_replies').select('received_at').eq('source_message_id', t.in_reply_to).maybeSingle()
+      : null
+    const receivedAt = (answered?.data as { received_at?: string | null } | null | undefined)?.received_at ?? null
+    // LAW 55, NO OFFICIAL COMMUNICATION AT THE WEEKEND (Lawal, 28 November 2026, 22:32 and 22:35; src/lib/comms/law-55.ts):
+    // at the weekend in Melbourne a letter stays queued for Monday, untouched; an answer to an enquiry may go on a Saturday,
+    // never on a Sunday; the confirmations the law asks for (a stop, a take down, a withdrawal) go any day. Asked before
+    // law 42, so a weekend run neither re plans nor holds anything for a redraft.
+    if (hoursApply && !ACT_NOW_KEYS.has(t.outreach_templates?.key ?? '')) {
+      const until = officialHoldUntil(deps.now, { repliesToInbound: receivedAt !== null, importantReason: null })
+      if (until) {
+        report.outsideHours++
+        report.weekendHold = `${holdWords(until)}; the letter stays queued`
+        continue
+      }
+    }
     // LAW 42, A MISSED DAY IS NEVER CAUGHT UP (Lawal, 20 November 2026, 23:58): a letter whose slot fell on an earlier day
     // in its recipient's city is never sent as that day's. It is re planned from today, so it goes only inside today's
     // window by the rules below; a letter whose words name a day or a date is held to be drafted again from today's facts.
@@ -367,13 +396,9 @@ export async function runOutreachSender(
       await db.from('outreach_touches').update({ scheduled_for: deps.now.toISOString() }).eq('id', t.id).eq('state', 'queued')
       report.replanned.push(`${t.id}: its slot of ${missed} passed unsent; re planned from today (law 42)`)
     }
-    // AN ANSWER IS NOT OUTREACH (Lawal, 25 November 2026, 14:38 and 15:14; ./answer-timing.ts): a message answering one
-    // of theirs keeps the answering hours, 07:00 to 21:00 in Melbourne every day, and never leaves before it is 50
-    // minutes old (a confirmation the law asks for excepted); every other letter keeps law 44's window in its city.
-    const answered = t.in_reply_to
-      ? await db.from('outreach_replies').select('received_at').eq('source_message_id', t.in_reply_to).maybeSingle()
-      : null
-    const receivedAt = (answered?.data as { received_at?: string | null } | null | undefined)?.received_at ?? null
+    // A message answering one of theirs keeps the answering hours, 07:00 to 21:00 in Melbourne (LAW 55 above keeps Sunday),
+    // and never leaves before it is 50 minutes old (a confirmation the law asks for excepted); every other letter keeps
+    // law 44's window in its city.
     if (receivedAt) {
       const leave = hoursApply ? answerMayLeave({ receivedAt: new Date(receivedAt), templateKey: t.outreach_templates?.key ?? null, now: deps.now }) : 'now'
       if (leave === 'outside hours') {
