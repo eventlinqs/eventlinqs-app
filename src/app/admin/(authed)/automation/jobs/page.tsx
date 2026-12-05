@@ -49,7 +49,7 @@ export default async function ScheduledJobsPage() {
             : undefined
         }
         action={
-          <Link href={calendarHref({ day: today, tab: 'automation' })} className="text-sm font-semibold text-[var(--admin-ink)] underline underline-offset-2">
+          <Link prefetch={false} href={calendarHref({ day: today, tab: 'automation' })} className="text-sm font-semibold text-[var(--admin-ink)] underline underline-offset-2">
             One day at a time
           </Link>
         }

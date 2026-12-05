@@ -4,6 +4,7 @@ import type { ChipTone } from '@/components/admin/ui/admin-kit'
 import { melbourneDay, melbourneDayBounds } from '@/lib/listings/discovery-day'
 import { classifyJob, dueBetween, parseCron, type JobVerdict } from '@/lib/ops/cron-schedule'
 import { JOB_CATALOGUE, SCHEDULED_JOBS, type JobArea } from '@/lib/ops/job-catalogue'
+import { countOf } from '@/lib/text/plural'
 import { PAGE_SIZE, type DayTab } from './ops-day'
 
 /**
@@ -76,29 +77,29 @@ function pieceTitle(piece: R | null, platform?: unknown): string {
 }
 
 function scheduleChip(state: unknown) {
-  const s = str(state)
-  if (s === 'published') return chip('ok', 'Published')
-  if (s === 'scheduled') return chip('waits', 'Scheduled')
-  if (s === 'held') return chip('fault', 'Held')
-  if (s === 'expired') return chip('off', 'Expired')
-  return chip('info', cap(s) || 'Unknown')
+  const word = str(state)
+  if (word === 'published') return chip('ok', 'Published')
+  if (word === 'scheduled') return chip('waits', 'Scheduled')
+  if (word === 'held') return chip('fault', 'Held')
+  if (word === 'expired') return chip('off', 'Expired')
+  return chip('info', cap(word) || 'Unknown')
 }
 
 function touchChip(state: unknown) {
-  const s = str(state)
-  if (s === 'sent') return chip('ok', 'Sent')
-  if (s === 'failed') return chip('fault', 'Failed')
-  if (s === 'void') return chip('off', 'Withdrawn')
-  if (s === 'queued') return chip('waits', 'Queued')
-  return chip('waits', cap(s) || 'Unknown')
+  const word = str(state)
+  if (word === 'sent') return chip('ok', 'Sent')
+  if (word === 'failed') return chip('fault', 'Failed')
+  if (word === 'void') return chip('off', 'Withdrawn')
+  if (word === 'queued') return chip('waits', 'Queued')
+  return chip('waits', cap(word) || 'Unknown')
 }
 
 function eventChip(status: unknown) {
-  const s = str(status)
-  if (s === 'published') return chip('ok', 'Published')
-  if (s === 'cancelled') return chip('fault', 'Cancelled')
-  if (s === 'draft' || s === 'archived' || s === 'ended') return chip('off', cap(s))
-  return chip('waits', cap(s) || 'Unknown')
+  const word = str(status)
+  if (word === 'published') return chip('ok', 'Published')
+  if (word === 'cancelled') return chip('fault', 'Cancelled')
+  if (word === 'draft' || word === 'archived' || word === 'ended') return chip('off', cap(word))
+  return chip('waits', cap(word) || 'Unknown')
 }
 
 /** The organiser a contact belongs to: its name, the person, the address, and the CRM record's link. */
@@ -169,7 +170,7 @@ const PHASE_ROW = (r: R): DayRow => ({
 const SENTINEL_ROW = (r: R): DayRow => ({
   key: str(r.id),
   title: `${cap(r.sentinel)} sentinel`,
-  detail: r.ok ? 'every check passed' : `${str(r.failing)} check(s) failing`,
+  detail: r.ok ? 'every check passed' : `${countOf(Number(r.failing) || 0, 'check')} failing`,
   chip: r.ok ? chip('ok', 'Passed') : chip('fault', 'Failing'),
   times: [{ label: 'Ran', at: at(r, 'ran_at') }],
   href: '/admin/health',

@@ -108,7 +108,7 @@ export default async function SocialPiecePage({ params }: { params: Promise<{ pi
       <nav aria-label="Where this page sits" className="mb-4 text-sm text-[var(--admin-muted)]">
         <ol className="flex flex-wrap items-center gap-1">
           <li>
-            <Link href={`${calendarHref({ day: firstDue, tab: 'social' })}&src=due`} className="underline-offset-2 hover:underline">
+            <Link prefetch={false} href={`${calendarHref({ day: firstDue, tab: 'social' })}&src=due`} className="underline-offset-2 hover:underline">
               Social posts, calendar
             </Link>
           </li>
@@ -123,7 +123,7 @@ export default async function SocialPiecePage({ params }: { params: Promise<{ pi
         title={title}
         description={piece.purpose ? String(piece.purpose) : undefined}
         action={
-          <Link href={`/admin/social#piece-${pieceId}`} className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--admin-line-strong)] px-5 text-sm font-semibold text-[var(--admin-ink)] hover:bg-[var(--admin-tint-strong)]">
+          <Link prefetch={false} href={`/admin/social#piece-${pieceId}`} className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--admin-line-strong)] px-5 text-sm font-semibold text-[var(--admin-ink)] hover:bg-[var(--admin-tint-strong)]">
             Approve, edit or download
           </Link>
         }
@@ -168,7 +168,7 @@ export default async function SocialPiecePage({ params }: { params: Promise<{ pi
                   <ul className="space-y-1">
                     {((events.data ?? []) as { id: string; title: string; start_date: string }[]).map((e) => (
                       <li key={e.id}>
-                        <Link href={`/admin/events/${e.id}`} className="underline underline-offset-2">
+                        <Link prefetch={false} href={`/admin/events/${e.id}`} className="underline underline-offset-2">
                           {e.title}
                         </Link>{' '}
                         <span className="text-xs">({melbourneStamp(e.start_date, today)})</span>

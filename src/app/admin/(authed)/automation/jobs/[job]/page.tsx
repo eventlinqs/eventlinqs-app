@@ -110,7 +110,7 @@ export default async function ScheduledJobPage({ params, searchParams }: { param
       <nav aria-label="Where this page sits" className="mb-4 text-sm text-[var(--admin-muted)]">
         <ol className="flex flex-wrap items-center gap-1">
           <li>
-            <Link href={calendarHref({ day, tab: 'automation' })} className="underline-offset-2 hover:underline">
+            <Link prefetch={false} href={calendarHref({ day, tab: 'automation' })} className="underline-offset-2 hover:underline">
               Automation, {dayWords(day)}
             </Link>
           </li>
@@ -179,7 +179,7 @@ export default async function ScheduledJobPage({ params, searchParams }: { param
               const tone: ChipTone = w.failed > 0 ? 'fault' : w.due === 0 ? 'off' : w.runs >= w.due ? 'ok' : ledgerSince && ledgerSince <= new Date(melbourneDayBounds(w.day).from) ? 'waits' : 'info'
               return (
                 <li key={w.day}>
-                  <Link href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${w.day}`} aria-current={w.day === day ? 'date' : undefined} className={`block min-h-[44px] rounded-xl border ${LINE} bg-[var(--admin-paper)] p-3 text-sm hover:bg-[var(--admin-tint-strong)] ${w.day === day ? 'ring-2 ring-[var(--brand-accent)]' : ''}`}>
+                  <Link prefetch={false} href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${w.day}`} aria-current={w.day === day ? 'date' : undefined} className={`block min-h-[44px] rounded-xl border ${LINE} bg-[var(--admin-paper)] p-3 text-sm hover:bg-[var(--admin-tint-strong)] ${w.day === day ? 'ring-2 ring-[var(--brand-accent)]' : ''}`}>
                     <span className="block font-semibold text-[var(--admin-ink)]">{dayWords(w.day).split(' ').slice(0, 3).join(' ')}</span>
                     <span className="mt-1 block text-xs text-[var(--admin-soft)]">
                       due {w.due}, ran {w.runs}, failed {w.failed}
@@ -216,9 +216,9 @@ export default async function ScheduledJobPage({ params, searchParams }: { param
         )}
         {showPager ? (
           <nav aria-label={`Pages, ${page} of ${pages}`} className="mt-4 flex items-center justify-between text-sm">
-            {page > 1 ? <Link href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${day}&page=${page - 1}`} rel="prev" className="underline">Previous</Link> : <span />}
+            {page > 1 ? <Link prefetch={false} href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${day}&page=${page - 1}`} rel="prev" className="underline">Previous</Link> : <span />}
             <span className="text-[var(--admin-muted)]">Page {page} of {pages}, {PAGE_SIZE} to a page</span>
-            {page < pages ? <Link href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${day}&page=${page + 1}`} rel="next" className="underline">Next</Link> : <span />}
+            {page < pages ? <Link prefetch={false} href={`/admin/automation/jobs/${encodeURIComponent(job)}?date=${day}&page=${page + 1}`} rel="next" className="underline">Next</Link> : <span />}
           </nav>
         ) : null}
       </section>
