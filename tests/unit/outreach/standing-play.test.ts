@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fakeOutreachDb, type Tables } from '../../helpers/outreach-db-fake'
+
+/*
+ * THE STANDING ACQUISITION PLAY (lessons register row 87; Lawal's 19:35 of 5 December 2026, condition 1).
+ *
+ * THE INCIDENT. The one drafter of an acquisition first letter reads only approved plays (planner.ts planPlays), and every
+ * play was a person's one off production write. When Lawal closed the previous campaign on 30 November 2026 every play
+ * ended, and from then a live sender with his standing approval of acq_first and cleared addresses drafted nothing.
+ *
+ * These drive the real ensureStandingPlay and the real planner against the in-memory fake (tests/helpers/outreach-db-fake.ts).
+ * The last case reproduces the incident (no approved play: nothing drafted) and then the cure (the run makes the standing
+ * play: the cleared organiser's first letter is drafted).
+ */
+vi.mock('@/lib/outreach/facts', () => ({ factsForContact: vi.fn(async () => ({})) }))
+// The organiser has no night listed (the general letter's night rule is held by general-first-letter.test.ts; the fake has
+// no .or(), and a night read that fails holds the letter, never writes it on a guess).
+vi.mock('@/lib/outreach/their-nights', async (original) => ({ ...(await original<Record<string, unknown>>()), readTheirNights: async () => [] }))
+
+const { ensureStandingPlay, readStandingPlay, standingVersionOf, STANDING_AUTHORITY, STANDING_PLAY_NAME, STANDING_RAMP } = await import('@/lib/outreach/standing-play')
+const { standingApprovals } = await import('@/lib/outreach/self-queue')
+const { planPlays } = await import('@/lib/outreach/planner')
+
+const FOUNDER = '3b753251-0000-4000-8000-000000000001'
+const ORIGIN = 'https://www.eventlinqs.com.au'
+// 23:00 in Melbourne on Sunday 6 December 2026: the night before Monday's first window.
+const RUN = new Date('2026-12-06T12:00:00Z')
+const VERSION = standingVersionOf(standingApprovals())
+
+const ACQ = (version: number, id = `tpl-acq-${version}`) => ({
+  id, key: 'acq_first', version, channel: 'email', purpose: 'cadence', step: 1, subject: 'Complimentary EventLinqs listing for [organiser]', body: 'Hi [organiser] team,',
+})
+const ENDED_GENERAL = {
+  id: 'p-general', name: 'General first letters, to organisers with no night due its event letter', state: 'ended', created_at: '2026-11-25T16:29:57Z',
+  cohort_rule: { general: true }, step1_template_id: `tpl-acq-${VERSION}`, step2_template_id: null, step3_template_id: null, variant_template_id: null, test_per_half: null,
+  paused_reason: 'Lawal 30 Nov 21:49: the previous acquisition campaign is closed. Ended, never resumed: a new campaign is a new play with its own approval.',
+}
+
+function world(extra: Partial<Tables> = {}): Tables {
+  return {
+    outreach_plays: [ENDED_GENERAL],
+    outreach_templates: [ACQ(VERSION ?? 0)],
+    organisers: [{ id: 'o-hall', name: 'Geelong Town Hall Events', organisation_id: null, is_test: false, found_on: null, website_url: 'https://www.geelongtownhall.com.au', city_slug: null }],
+    organiser_contacts: [{
+      id: 'c-hall', organiser_id: 'o-hall', address: 'events@geelongtownhall.com.au', channel: 'email', basis: 'conspicuous_publication', no_marketing_statement_checked: true,
+      unsubscribe_token: '00000000-0000-4000-8000-000000000101', person_name: null, created_at: '2026-10-29T00:00:00Z',
+    }],
+    organiser_venues: [{ organiser_id: 'o-hall', venue_id: 'v-hall' }],
+    venues: [{ id: 'v-hall', slug: 'geelong-town-hall', city_slug: 'geelong', removed_at: null }],
+    events: [],
+    organisations: [],
+    outreach_touches: [],
+    outreach_replies: [],
+    outreach_unsubscribes: [],
+    outreach_delivery_events: [],
+    ...extra,
+  }
+}
+
+describe('the standing approval the play runs under', () => {
+  it('is the newest acq_first version Lawal holds on, and one is on today', () => {
+    expect(standingVersionOf([{ key: 'acq_first', version: 1, on: true }, { key: 'acq_first', version: 2, on: true }, { key: 'acq_first', version: 3, on: false }])).toBe(2)
+    expect(standingVersionOf([{ key: 'acq_first', version: 1, on: false }, { key: 'source_ask', version: 2, on: true }])).toBeNull()
+    expect(VERSION).not.toBeNull()
+  })
+})
+
+describe('ensureStandingPlay', () => {
+  it('no play of its name: made with exactly the standing terms, under Lawal\'s recorded yes', async () => {
+    const { db, tables } = fakeOutreachDb(world())
+    const got = await ensureStandingPlay(db, { founderId: FOUNDER })
+    expect(got.state).toBe('made')
+    const made = tables.outreach_plays.filter((p) => p.name === STANDING_PLAY_NAME)
+    expect(made).toHaveLength(1)
+    expect(made[0]).toMatchObject({
+      cohort_rule: { general: true },
+      step1_template_id: `tpl-acq-${VERSION}`,
+      cap_start: STANDING_RAMP.start,
+      cap_step: STANDING_RAMP.step,
+      cap_max: STANDING_RAMP.max,
+      state: 'approved',
+      approved_by: FOUNDER,
+      approved_at: STANDING_AUTHORITY.at,
+      created_by: FOUNDER,
+    })
+    expect(STANDING_RAMP).toEqual({ start: 20, step: 20, max: 200 })
+    expect(STANDING_PLAY_NAME.length).toBeLessThanOrEqual(120)
+    // The ended play a person closed is left exactly as it was.
+    expect(tables.outreach_plays.find((p) => p.id === 'p-general')?.state).toBe('ended')
+  })
+
+  it('running already: nothing written', async () => {
+    const running = { ...ENDED_GENERAL, id: 'p-standing', name: STANDING_PLAY_NAME, state: 'approved', created_at: '2026-12-05T09:00:00Z', paused_reason: null }
+    const { db, tables } = fakeOutreachDb(world({ outreach_plays: [ENDED_GENERAL, running] }))
+    expect(await ensureStandingPlay(db, { founderId: FOUNDER })).toEqual({ state: 'running', playId: 'p-standing' })
+    expect(tables.outreach_plays).toHaveLength(2)
+  })
+
+  it("a person's stop stands: a paused or ended standing play is never replaced or resumed, and is said with its reason", async () => {
+    for (const how of ['paused', 'ended'] as const) {
+      const stopped = { ...ENDED_GENERAL, id: 'p-standing', name: STANDING_PLAY_NAME, state: how, created_at: '2026-12-05T09:00:00Z', paused_reason: 'Lawal stopped it' }
+      const { db, tables } = fakeOutreachDb(world({ outreach_plays: [stopped] }))
+      expect(await ensureStandingPlay(db, { founderId: FOUNDER })).toEqual({ state: 'stopped', playId: 'p-standing', how, reason: 'Lawal stopped it' })
+      expect(tables.outreach_plays).toHaveLength(1)
+      expect(tables.outreach_plays[0].state).toBe(how)
+    }
+  })
+
+  it('never made on a guess: no founder account, or the approved letter not stored exactly once', async () => {
+    const none = fakeOutreachDb(world())
+    expect(await ensureStandingPlay(none.db, { founderId: null, founderWhy: 'there are 2 enabled founder accounts, not one' })).toEqual({
+      state: 'not made',
+      why: "no founder account to carry Lawal's approval: there are 2 enabled founder accounts, not one",
+    })
+    const twice = fakeOutreachDb(world({ outreach_templates: [ACQ(VERSION ?? 0, 'a'), ACQ(VERSION ?? 0, 'b')] }))
+    expect(await ensureStandingPlay(twice.db, { founderId: FOUNDER })).toEqual({ state: 'not made', why: `acq_first version ${VERSION} is stored 2 times, not once` })
+    const missing = fakeOutreachDb(world({ outreach_templates: [] }))
+    expect((await ensureStandingPlay(missing.db, { founderId: FOUNDER })).state).toBe('not made')
+    for (const t of [none.tables, twice.tables, missing.tables]) expect(t.outreach_plays.filter((p) => p.name === STANDING_PLAY_NAME)).toEqual([])
+  })
+
+  it('readStandingPlay reads only: null before it is made', async () => {
+    const { db, tables } = fakeOutreachDb(world())
+    expect(await readStandingPlay(db)).toBeNull()
+    expect(tables.outreach_plays).toHaveLength(1)
+  })
+})
+
+describe('THE PATHWAY (lessons row 87): no person needed between a cleared organiser and its first letter', () => {
+  it('reproduced: with every play ended, a cleared organiser never written to gets nothing; cured: the run makes the standing play and the letter is drafted', async () => {
+    const { db, tables } = fakeOutreachDb(world(), { outreach_play_cap_today: () => STANDING_RAMP.start })
+    const before = await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(before).toEqual([])
+    expect(tables.outreach_touches).toEqual([])
+
+    expect((await ensureStandingPlay(db, { founderId: FOUNDER })).state).toBe('made')
+    const after = await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(after.map((r) => r.name)).toEqual([STANDING_PLAY_NAME])
+    const letters = tables.outreach_touches.filter((t) => t.contact_id === 'c-hall' && t.state !== 'void')
+    expect(letters).toHaveLength(1)
+    expect(letters[0]).toMatchObject({ step: 1, template_id: `tpl-acq-${VERSION}` })
+    // A second run the same night drafts no second letter to them.
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(tables.outreach_touches.filter((t) => t.contact_id === 'c-hall' && t.state !== 'void')).toHaveLength(1)
+  })
+})
