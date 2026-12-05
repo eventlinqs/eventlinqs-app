@@ -2,7 +2,7 @@ import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { claimPublishLease, deploymentOf, HOURLY_FLAG, isHourRun, recordPublishRun, releasePublishLease } from '@/lib/social/publish-run'
 import { socialPhaseAt } from '@/lib/ops/timetable'
 import { approvalsNeeded, approvalsNeededWords, planCheckWords } from '@/lib/ops/plan-check'
-import { publishedCheck, readRemindersDue, readTodaySchedule } from '@/lib/social/published-check'
+import { dayVerdict, readNightsAhead, readRemindersDue, readTodaySchedule } from '@/lib/social/published-check'
 
 /** The hour of the daily published check (M6, item 6): 21:00 in Melbourne. */
 const PUBLISHED_CHECK_HOUR = 21
@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { recordAnonAuditEvent } from '@/lib/admin/audit'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, expireHeldPastSlot, offerSafePath, runAskedDryRuns } from '@/lib/social/store'
+import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, rejectPiece, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, expireHeldPastSlot, offerSafePath, runAskedDryRuns } from '@/lib/social/store'
 import { founderAccount } from '@/lib/outreach/twenty-drafts'
 import { socialAnalyticsFromEnv, socialPostReaderFromEnv, socialPublishedSearchFromEnv, socialPublisherFromEnv } from '@/lib/social/meta-wiring'
 import { reconcileHeld } from '@/lib/social/reconcile'
@@ -28,6 +28,7 @@ import { PREFLIGHT_HOUR, runPreflight } from '@/lib/social/preflight'
 import { planAsOf } from '@/lib/social/plan-for'
 import { makeCarouselsNow, makeStoriesNow, moveStudioNow, preflightStudioNow } from '@/lib/social/carousel-wiring'
 import { withCronRun } from '@/lib/ops/cron-run'
+import { correctRefusedPieces } from '@/lib/social/correction'
 
 export const dynamic = 'force-dynamic'
 
@@ -291,6 +292,24 @@ async function handleGET(request: NextRequest) {
               actorEmail: 'cron/social-publish',
               metadata: { eligible: [...eligible], outside: dry.filter((r) => !r.eligible).map((r) => ({ id: r.id, reasons: r.reasons })) },
             })
+            /* A REFUSAL IS NEVER THE END (spec of 5 December 2026, sections 13 and 14; src/lib/social/correction.ts): each
+               refused creative piece is expired, made again by the code in force, or isolated with its codes. Its own guard. */
+            try {
+              const founderId = founder.id
+              const corrected = await correctRefusedPieces(db, {
+                refused: dry.filter((r) => !r.eligible).map((r) => ({ id: r.id, reasons: r.reasons })),
+                now,
+                by: founderId,
+                apply: true,
+                reject: (pieceId, reason) => rejectPiece(db, { pieceId, reason, by: founderId, now }),
+              })
+              for (const line of corrected.lines) console.log(`[cron/social-publish] correction: ${line}`)
+              if (corrected.expired + corrected.redrawn > 0) {
+                await recordAnonAuditEvent({ action: 'system.social.correction', actorEmail: 'cron/social-publish', metadata: { expired: corrected.expired, redrawn: corrected.redrawn, waiting: corrected.waiting, lines: corrected.lines } })
+              }
+            } catch (error) {
+              console.error('[cron/social-publish] the corrections could not run:', error instanceof Error ? error.message : error)
+            }
             const policy = await approveUnderStandingPolicy(db, { by: founder.id, now, siteOrigin: getSiteUrl(), only: eligible })
             policyHour = { eligible, approved: policy?.approved ?? [], refused: (policy?.held ?? []).map((h) => ({ id: h.id, reason: h.reason })) }
             if (policy && (policy.approved.length > 0 || policy.held.length > 0)) {
@@ -524,9 +543,18 @@ async function handleGET(request: NextRequest) {
         console.error('[cron/social-publish] the approval reminders could not run:', err instanceof Error ? err.message : err)
       }
       if (melbourneHour(now) === PUBLISHED_CHECK_HOUR) {
+        /* JUDGED AGAINST THE DAY'S OPPORTUNITIES (marketplace intelligence, 5 December 2026, section 22; master order item
+           6): the day's own dry run and the nights ahead say whether nothing was eligible (NO_ELIGIBLE_INPUT) or eligible
+           pieces sat unused (a failure). The dry run writes nothing. */
         let check: { line: string; failed: boolean; failures: string[] }
         try {
-          check = publishedCheck(await readTodaySchedule(db, midnightIn(now, 'Australia/Melbourne')), now)
+          const dry = (await standingPolicyDryRun(db, { now, siteOrigin: getSiteUrl() })) ?? []
+          check = dayVerdict(await readTodaySchedule(db, midnightIn(now, 'Australia/Melbourne')), now, {
+            drafted: dry.length,
+            eligible: dry.filter((r) => r.eligible).length,
+            refused: dry.filter((r) => !r.eligible).map((r) => r.reasons),
+            nightsAhead: await readNightsAhead(db, now),
+          })
         } catch (err) {
           check = { line: `published check: the check could not run: ${err instanceof Error ? err.message : String(err)}`, failed: true, failures: ['the check could not run'] }
         }

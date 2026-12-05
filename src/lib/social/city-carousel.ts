@@ -1,8 +1,9 @@
-import { dayRowOf, featureSlideOf, listEmoji, type CampaignNight, type Slide } from './campaign'
+import { dayRowOf, featureSlideOf, listEmoji, postTitle, type CampaignNight, type Slide } from './campaign'
 import { midnightIn } from '@/lib/dates/zone-midnight'
 import { goHop } from './go-hop'
 import { getCityBanner } from '@/lib/images/city-photo'
 import { creditLine } from '@/lib/media/photo-credits'
+import { IG_PAGE } from '@/lib/creative/intake'
 
 /**
  * "THINGS TO DO IN [CITY] THIS WEEK", THE WEEKLY CITY CAROUSEL (Lawal's yes, 25 November 2026, 00:47; the PM's 01:12 and
@@ -208,7 +209,16 @@ export function relationshipOf(n: Pick<CampaignNight, 'eventId' | 'approvedPhoto
 
 /** A guide night as the carousel reads it: whether it is free, its category's own name, its organiser's relationship. Pure. */
 export function carouselNightOf(n: CampaignNight, writing?: ReadonlySet<string>): CarouselNight {
-  return { ...n, free: n.cta.state === 'free_open' || n.cta.state === 'free_registration', categoryName: n.categoryName ?? null, relationship: relationshipOf(n, writing) }
+  // The title as every post prints it (campaign.ts postTitle, as the planner and the approved sets write it), the source's
+  // own kept beside it: the carousel's slides and captions never carry an organiser's punctuation the English check holds.
+  return {
+    ...n,
+    sourceTitle: n.sourceTitle ?? n.title,
+    title: postTitle(n.title, n.venueName),
+    free: n.cta.state === 'free_open' || n.cta.state === 'free_registration',
+    categoryName: n.categoryName ?? null,
+    relationship: relationshipOf(n, writing),
+  }
 }
 
 /**
@@ -282,7 +292,12 @@ export function carouselDesign(input: {
     nights,
     slides: [cover, ...features, ask],
     captions: { instagram: caption('instagram'), facebook: caption('facebook') },
-    link: `${input.origin.replace(/\/+$/, '')}/city/${input.city.slug}`,
+    /* THE POST'S OWN PAGE (spec 5 Dec section 13, DESTINATION_INVALID: repaired where authoritative information exists).
+       The city guide draws three months by default with its fourth tier folded (law 18), so its page did not list every
+       night the week's carousel shows (production, 4 Dec: '/city/melbourne does not list it', six nights of the week of
+       7 December, each refused at every dry run). /ig becomes /ig?piece=<its id> at the handoff (store.ts drawIntakePiece,
+       go-hop.ts ownPageLink): exactly the piece's nights still ahead and public (src/lib/growth/ig.ts readIgPiecePage). */
+    link: `${input.origin.replace(/\/+$/, '')}${IG_PAGE}`,
     picks: nights.map((n) => ({ eventId: n.eventId, reason: `Picked: ${why(n)}.` })),
     short: choice.short,
   }
