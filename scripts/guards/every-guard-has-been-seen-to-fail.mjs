@@ -124,7 +124,6 @@ const BASELINE = [
   'scripts/guards/ledger-speaks-no-industry.mjs',
   'scripts/guards/ledger-writes-through-the-adapter.mjs',
   'scripts/guards/migration-needs-sale-gate-fix.mjs',
-  'scripts/guards/mutation-revalidates.mjs',
   'scripts/guards/no-deprecated-runtime.mjs',
   'scripts/guards/no-display-time-exclusion.mjs',
   'scripts/guards/no-external-checkout.mjs',

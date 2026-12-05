@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { failureOf } from './correction'
+import { applyPublicEventVisibility } from '@/lib/events/public-visibility'
 
 /**
  * M6, THE ADVANCE APPROVAL WORKFLOW'S TWO DAILY GUARDS (Lawal's directive of 12:35 on 27 November 2026, the PM's 12:55,
@@ -128,19 +129,19 @@ export function dayVerdict(rows: readonly ScheduleRow[], now: Date, o: DayOpport
   return { status: 'NO_ELIGIBLE_INPUT', cause: null, line: `NO_ELIGIBLE_INPUT: nothing was scheduled to now and nothing was eligible; ${context}`, failures: [], failed: false }
 }
 
-/** Published public nights in the next seven days in the guide's cities (cities.free_guide: configuration). Throws. */
+/**
+ * Public nights in the guide's cities (cities.free_guide: configuration) that start within the next seven days and have
+ * not ended, by the one public rule (src/lib/events/public-visibility.ts: published, public, inside the listing window,
+ * fresh), so a night running now still counts, as it may still be posted while it runs. The guide lists nights whose
+ * tickets are sold elsewhere, so those count too (includeExternal). Throws.
+ */
 export async function readNightsAhead(db: Db, now: Date): Promise<number> {
   const cities = await db.from('cities').select('slug').eq('free_guide', true).eq('is_active', true)
   if (cities.error) throw new Error(`the guide's cities could not be read: ${cities.error.message}`)
   const slugs = ((cities.data ?? []) as { slug: string }[]).map((c) => c.slug)
   if (slugs.length === 0) return 0
-  const n = await db
-    .from('events')
-    .select('id', { count: 'exact', head: true })
-    .eq('status', 'published')
-    .eq('visibility', 'public')
+  const n = await applyPublicEventVisibility(db.from('events').select('id', { count: 'exact', head: true }), { now, includeExternal: true })
     .in('city_primary', slugs)
-    .gte('start_date', now.toISOString())
     .lt('start_date', new Date(now.getTime() + 7 * 24 * 3_600_000).toISOString())
   if (n.error) throw new Error(`the nights ahead could not be counted: ${n.error.message}`)
   return n.count ?? 0
