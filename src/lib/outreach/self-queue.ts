@@ -26,8 +26,10 @@ import { readVoicePolicy, voiceProblems, type VoicePolicy } from './voice-gate'
  *      approval of its exact template (standing_clear, template_pattern): the approval is on, carries his words, was
  *      given under the policy in force, and the letter's subject and body are that template with only its fields
  *      filled, each field in its one form, the guide link its own city;
- *   4. the organiser's page check is recorded by a person (organiser_contacts.no_marketing_statement_checked, the
- *      conspicuous publication basis); the engine never ticks it.
+ *   4. on the conspicuous publication basis, the engine's own page check of the address is recorded
+ *      (organiser_contacts.no_marketing_statement_checked with page_checked_by 'engine', ./engine-recheck.ts); a person's
+ *      tick alone queues nothing (Lawal, 5 December 2026, 19:42 (1): "The engine's own recorded check against Spam Act
+ *      2003 Schedule 2 clause 4, per address, automatically").
  * Its slot is written fresh from today (law 42): now when the window is open, else the next 9:00 on a weekday in the
  * recipient's city. The database's own rules then judge the queue, and the sender judges the send again (one first
  * letter per organiser, suppression and unsubscribe, the daily cap, business hours, the words, its mailbox from lawal@).
@@ -268,7 +270,7 @@ export async function queueApprovedHeldLetters(
     }
     reasons.push(...voiceProblems(voice, policy))
     const template = t.outreach_templates ? `${t.outreach_templates.key} v${t.outreach_templates.version}` : ''
-    const contact = await db.from('organiser_contacts').select('basis, no_marketing_statement_checked, address, engine_check_note, engine_checked_on').eq('id', t.contact_id).maybeSingle()
+    const contact = await db.from('organiser_contacts').select('basis, no_marketing_statement_checked, page_checked_by, address, engine_check_note, engine_checked_on').eq('id', t.contact_id).maybeSingle()
     const own = ownApprovalClear({ subject: t.subject ?? '', body: t.body, to: contact.data?.address ?? null, category: t.comms_category ?? 'ACQ' }, policy.version, deps.letterApprovals ?? letterApprovals())
     const clear = own ?? standingClear({ template, subject: t.subject ?? '', body: t.body }, policy.version, deps.approvals ?? standingApprovals())
     if (!clear.cleared) reasons.push(clear.reason)
@@ -281,6 +283,14 @@ export async function queueApprovedHeldLetters(
         note
           ? `the engine's page check has not cleared its address yet (${contact.data.engine_checked_on}: ${note}); it is read again in the next pool turn`
           : "the engine's page check has not read its address yet; it is read in the next pool turn",
+      )
+    } else if (contact.data.basis === 'conspicuous_publication' && contact.data.page_checked_by !== 'engine') {
+      // A person's tick alone queues nothing (Lawal's 19:42 (1) of 5 December 2026): the engine's turn reads its page.
+      const note = contact.data.engine_check_note
+      reasons.push(
+        note
+          ? `a person ticked its address, and the engine's own check has not cleared it yet (${contact.data.engine_checked_on}: ${note}); it is read again in the next pool turn`
+          : "a person ticked its address, and the engine's own check of it is not recorded yet; it is read in the next pool turn",
       )
     }
     if (reasons.length > 0) {

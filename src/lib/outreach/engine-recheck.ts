@@ -135,7 +135,10 @@ async function readOne(store: RecheckStore, fetcher: Fetcher, c: UntickedContact
 
 type Db = SupabaseClient<Database>
 
-/** The store over production's rows: the unticked contacts least recently read first, the platform's own never. */
+/**
+ * The store over production's rows: the contacts the engine has not cleared itself (unticked, or ticked by a person only),
+ * least recently read first, the platform's own never.
+ */
 export function engineRecheckStore(db: Db): RecheckStore {
   return {
     async unticked() {
@@ -144,7 +147,12 @@ export function engineRecheckStore(db: Db): RecheckStore {
         .select('id, organiser_id, address, published_on_url, engine_checked_on, organisers(id, website_url, found_on, organisation_id)')
         .eq('channel', 'email')
         .eq('basis', 'conspicuous_publication')
-        .eq('no_marketing_statement_checked', false)
+        /* EVERY ADDRESS THE ENGINE HAS NOT CLEARED ITSELF (Lawal, 5 December 2026, 19:42 (1): "The engine's own recorded
+           check against Spam Act 2003 Schedule 2 clause 4, per address, automatically"): unticked, or ticked by a person
+           only. Read on production at 21:42 that night: 60 addresses a person ticked had no engine check at all, because
+           this read took unticked addresses alone. One the engine cleared (page_checked_by 'engine') is not read again
+           here; the sender reads its page again at send (./send-recheck.ts). */
+        .or('no_marketing_statement_checked.eq.false,page_checked_by.is.null,page_checked_by.neq.engine')
         .not('published_on_url', 'is', null)
         .order('engine_checked_on', { ascending: true, nullsFirst: true })
         .limit(500)
