@@ -32,7 +32,7 @@ export function JobsTable({ jobs, caption, day }: { jobs: readonly JobOfDay[]; c
           {jobs.map((j) => (
             <tr key={j.job} className={ADMIN_ROW} data-job={j.job} data-verdict={j.verdict}>
               <td className={ADMIN_CELL_NAME}>
-                <Link href={`/admin/automation/jobs/${encodeURIComponent(j.job)}?date=${day}`} className={`${ADMIN_ROW_CONTROL} font-semibold text-[var(--admin-ink)] underline-offset-2 hover:underline`}>
+                <Link prefetch={false} href={`/admin/automation/jobs/${encodeURIComponent(j.job)}?date=${day}`} className={`${ADMIN_ROW_CONTROL} font-semibold text-[var(--admin-ink)] underline-offset-2 hover:underline`}>
                   {j.job}
                 </Link>
                 <p className="text-xs text-[var(--admin-muted)]">{j.area}</p>
