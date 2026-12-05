@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { copyText } from '@/lib/share/copy-text'
 import { FIRST_LETTER_MANUAL_ON } from '@/lib/outreach/first-letter-flags'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 /* The two press styles of /admin/social (its BUTTON and QUIET), so the admin presses read as one system. */
 const BUTTON =
@@ -55,9 +56,9 @@ export function DailyQueueItem({
           <input type="checkbox" name="checked" required className="h-5 w-5 shrink-0" />
           I opened their page and it says nothing against messages.
         </label>
-        <button type="submit" className={BUTTON}>
+        <PendingButton pending="Sending" className={BUTTON}>
           Send
-        </button>
+        </PendingButton>
         <p className="w-full text-xs text-[var(--admin-muted)]">It goes from lawal@ as written above, through every check again at the press.</p>
       </form>
     )
@@ -93,9 +94,9 @@ export function DailyQueueItem({
           <input type="checkbox" name="checked" required className="h-5 w-5 shrink-0" />
           I opened their page and it says nothing against messages.
         </label>
-        <button type="submit" className={BUTTON}>
+        <PendingButton pending="Recording" className={BUTTON}>
           Sent
-        </button>
+        </PendingButton>
       </form>
       {copied === 'failed' && <p className="w-full text-xs text-[var(--admin-soft)]">This browser would not copy it. Select the message above and copy it by hand.</p>}
     </div>

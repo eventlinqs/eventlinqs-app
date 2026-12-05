@@ -17,7 +17,7 @@ export async function readJobChecklist(db: SupabaseClient, now: Date = new Date(
   const rows = await readEveryRow<JobRunRow>('the scheduled jobs\' runs', (from, to) =>
     db
       .from('cron_runs')
-      .select('job, started_at, ok')
+      .select('job, started_at, ok, summary')
       .gte('started_at', windowStart)
       .lt('started_at', now.toISOString())
       .order('started_at', { ascending: true })

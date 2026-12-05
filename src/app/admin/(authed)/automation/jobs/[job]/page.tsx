@@ -101,7 +101,7 @@ export default async function ScheduledJobPage({ params, searchParams }: { param
   const runs = value(pageRead)
   const next = nextRun(cron.schedule, now)
   const recovered = newestFail ? (newestOk ? Date.parse(newestOk.started_at) > Date.parse(newestFail.started_at) : false) : null
-  const verdictTone: Record<string, ChipTone> = { Passed: 'ok', Failed: 'fault', 'Partially completed': 'waits', 'Not yet due': 'off', Unverified: 'info' }
+  const verdictTone: Record<string, ChipTone> = { PASS: 'ok', FAIL: 'fault', PARTIAL: 'waits', NOT_DUE: 'off', NO_ELIGIBLE_INPUT: 'off', BLOCKED_EXTERNAL: 'waits', BLOCKED_AUTHORITY: 'waits', UNVERIFIED: 'info' }
   const { pages, showPager } = pagesOf(runs?.total ?? 0)
   const unread = [why(jobsRead), why(weekRead), why(pageRead), why(ledgerRead)].filter(Boolean)
 

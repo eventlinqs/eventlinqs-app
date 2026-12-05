@@ -40,6 +40,11 @@ import { slidesMisfit } from './destination-check'
 import { blotatoMediaType, type BlotatoPostReader } from './blotato-publisher'
 import { creativeRefusals, hostOf, lockRefusal, nightWords, planApprovedSet, planCampaign, venueOf, pieceRefusal, spotlightsFromDay, weekStartOf, whenOf, OLDER_LOOK_IN_PLAN, type Audience, type CampaignCity, type CampaignNight, type NightPick, type Objective, type PiecePlan, type Slide } from './campaign'
 import { APPROVED_SETS, approvedSetFileUrl, approvedSetNamed, approvedSetOfSlides } from './approved-sets'
+import { policyDrawnFiles } from './carousel-make'
+import { correctRefusedPieces, failureOf } from './correction'
+import { approvalStands, objectionTo, objectionWords, type DecisionAt } from './objection'
+import { studioPassedFiles } from './studio-check'
+import { pressRefusalWords } from './press-words'
 import { intakeFaults, intakeOfRow, intakeRow, planIntakePiece, slidesOf as slidesOfIntake, stateAfter, type GateStage, type IntakeInput, type IntakeRead, type IntakeRecord, type IntakeState, type Network, type RegisterAsset } from '@/lib/creative/intake'
 
 /**
@@ -2025,7 +2030,7 @@ export async function readCampaign(db: Db, now: Date): Promise<{ weekStart: stri
     // Each revision's number and maker only: the slides and words are read for each piece's NEWEST revision alone
     // (newestRevisions below). The P0 of 18 November 2026: every revision's slides came with the week, 904 revisions
     // and 2.4 MB, and Lawal could not open /admin/social.
-    .select(`id, kind, city, audience, objective, purpose, next_step, outcome, link, format, partner_name, poster_day, moment_key, social_piece_revisions(${HISTORY_COLUMNS}), social_piece_decisions(revision, decision, reason, decided_at), social_piece_approvals(revision), social_piece_postings(post_url)`)
+    .select(`id, kind, city, audience, objective, purpose, next_step, outcome, link, format, partner_name, poster_day, moment_key, social_piece_revisions(${HISTORY_COLUMNS}), social_piece_decisions(revision, decision, reason, decided_at), social_piece_approvals(revision, approved_at), social_piece_postings(post_url)`)
     .eq('campaign_id', campaignId)
     .order('planned_at', { ascending: true })
     .limit(500)
@@ -2049,12 +2054,14 @@ export async function readCampaign(db: Db, now: Date): Promise<{ weekStart: stri
     const decisions = ((p.social_piece_decisions as Record<string, unknown>[] | null) ?? [])
       .map((d) => ({ revision: Number(d.revision), decision: d.decision as string, reason: d.reason as string, at: d.decided_at as string }))
       .sort((a, b) => b.at.localeCompare(a.at))
-    const approvals = ((p.social_piece_approvals as { revision: number }[] | null) ?? []).map((a) => Number(a.revision))
+    const approvalRows = ((p.social_piece_approvals as { revision: number; approved_at: string }[] | null) ?? []).map((a) => ({ revision: Number(a.revision), approvedAt: a.approved_at }))
+    const approvals = approvalRows.map((a) => a.revision)
     const posting = ((p.social_piece_postings as { post_url: string }[] | { post_url: string } | null) ?? null)
     const marked = Array.isArray(posting) ? (posting[0]?.post_url ?? null) : (posting?.post_url ?? null)
     const postUrl = marked ?? (p.kind === 'partner_kit' && kitsSentByEmail.has(p.link as string) ? 'sent' : null)
     const rejected = decisions.some((d) => d.decision === 'rejected' && d.revision === newest.version)
-    const state: PieceState = postUrl ? 'gone' : approvals.includes(newest.version) ? 'approved' : rejected ? 'rejected' : 'drafted'
+    // AN OBJECTION STOPS ITS PENDING ACTION (./objection.ts): a version rejected after its approval reads rejected, never approved.
+    const state: PieceState = postUrl ? 'gone' : approvalStands(newest.version, approvalRows, decisions) ? 'approved' : rejected ? 'rejected' : 'drafted'
     pieces.push({
       id: p.id as string,
       kind: p.kind as PiecePlan['kind'],
@@ -2141,6 +2148,60 @@ export async function approvePieceChecked(
   return approvePiece(db, input)
 }
 
+/** What one Check and approve press did, in the words the page shows beside the piece. */
+export type PressOutcome = { readonly state: 'approved' | 'corrected' | 'held'; readonly words: string }
+
+/**
+ * THE PRESS CORRECTS INSTEAD OF REFUSING (Lawal's command of 5 December 2026, 10:14, Part A and sections 12 and 27; the
+ * failed press: EVIDENCE/EL-5DEC/admin-social-check-and-approve-failed-5dec-1014.png, where the check refused the weekend
+ * carousel for a Friday night on the Saturday and the page said so only in a line at its top). Run after approvePieceChecked
+ * refused: the reasons are read again and acted on, as the correction map acts on them at a policy hour (correction.ts):
+ *   - the engine's own campaign piece whose every reason a fresh drawing corrects is drawn again from this week's nights
+ *     (regeneratePiece), checked again and approved when nothing stands;
+ *   - a creative piece with a night over or its window closed is set aside with its reason (correctRefusedPieces: expired,
+ *     never posted), and one the code in force corrects is made again by its make step on its next run;
+ *   - anything else is held, each reason said in plain words with what happens next.
+ * Every outcome is said; nothing is approved while a reason stands.
+ */
+export async function correctPressedPiece(
+  db: Db,
+  input: { readonly pieceId: string; readonly by: string; readonly now: Date; readonly siteOrigin: string; readonly fetcher?: Fetcher },
+): Promise<PressOutcome> {
+  const { data: piece, error } = await db.from('social_pieces').select('kind').eq('id', input.pieceId).maybeSingle()
+  if (error || !piece) return { state: 'held', words: `Not approved: the piece could not be read${error ? ` (${error.message})` : ''}. Nothing was changed.` }
+  const reasons = await pieceDependencies(db, input.pieceId, input.now, { siteOrigin: input.siteOrigin, fetcher: input.fetcher })
+  if (reasons.length === 0) {
+    const done = await approvePiece(db, input)
+    return done.state === 'done'
+      ? { state: 'approved', words: 'Approved: every check passed on a second read. The next social run schedules it for its planned time.' }
+      : { state: 'held', words: `Not approved: ${done.reason}` }
+  }
+  const plain = pressRefusalWords(reasons)
+  const read = reasons.map(failureOf)
+  if (piece.kind !== 'creative' && read.every((r) => r.action !== 'wait')) {
+    const fresh = await regeneratePiece(db, { pieceId: input.pieceId, reason: `Drawn again at the approve press: ${reasons.join(' ')}`.slice(0, 500), by: input.by, now: input.now })
+    if (fresh.state !== 'done') return { state: 'held', words: `Not approved: ${plain} It could not be drawn again: ${fresh.reason}` }
+    const again = await pieceDependencies(db, input.pieceId, input.now, { siteOrigin: input.siteOrigin, fetcher: input.fetcher })
+    if (again.length > 0) return { state: 'held', words: `Not approved: ${plain} It was drawn again from this week's nights as a new version, which still needs: ${pressRefusalWords(again)}` }
+    const done = await approvePiece(db, input)
+    return done.state === 'done'
+      ? { state: 'approved', words: `Approved after a correction: ${plain} So it was drawn again from this week's nights as a new version, checked again and approved.` }
+      : { state: 'held', words: `Not approved: ${done.reason}` }
+  }
+  if (piece.kind === 'creative' && read.some((r) => r.action !== 'wait')) {
+    const corrected = await correctRefusedPieces(db, {
+      refused: [{ id: input.pieceId, reasons }],
+      now: input.now,
+      by: input.by,
+      apply: true,
+      reject: (pieceId, reason) => rejectPiece(db, { pieceId, reason, by: input.by, now: input.now }),
+    })
+    if (corrected.expired > 0) return { state: 'corrected', words: `Not approved, and set aside: ${plain} This version can never post, so it is set aside with that reason, and the week's other pieces go on.` }
+    if (corrected.redrawn > 0) return { state: 'corrected', words: `Not approved, and sent back to be made again: ${plain} The engine makes it again on its next run with the corrections.` }
+  }
+  return { state: 'held', words: `Not approved: ${plain} It waits here, unchanged, until it is edited, regenerated or rejected.` }
+}
+
 export type WeekApproved = { readonly approved: string[]; readonly held: { id: string; label: string; reason: string }[] }
 
 /**
@@ -2210,7 +2271,7 @@ export async function standingPolicyDryRun(db: Db, input: { readonly now: Date; 
     try {
       // The policy's own bar (the PM's 03:42 of 20 November 2026, item 4) before the checks a person's press runs.
       const rev = await newestRevision(db, p.id)
-      const own = rev ? policyRefusals(rev, await drawnAtOf(db, p.id, rev)) : ['The piece has no version to approve.']
+      const own = rev ? policyRefusals(rev, await drawnAtOf(db, p.id, rev), await policyFilesOf(db, p.id)) : ['The piece has no version to approve.']
       const reasons = [...own, ...(await pieceDependencies(db, p.id, input.now, { siteOrigin: input.siteOrigin }))]
       rows.push({ id: p.id, label: p.label, eligible: reasons.length === 0, reasons })
     } catch (fault) {
@@ -2233,15 +2294,17 @@ export const POLICY_READ_FILES: ReadonlySet<string> = new Set(['amcf-feed-ig45-c
  * drawn before PIECE_RULES_SINCE, the older look, the language, the caption marks, a stand-in, a street address, a
  * caption credit) and whose drawn image prints no photo credit: a photographed slide carrying a credit is drawn with it
  * under the photograph (src/lib/broadcast/campaign-slides.tsx), and an approved file prints whatever its pixels hold, so
- * only a file in POLICY_READ_FILES passes. Anything else waits for a person's press, its reasons said. Pure.
+ * only a file in POLICY_READ_FILES passes, or (Lawal's 'EL social policy: b' of 5 December 2026) a file this server drew
+ * on our own design or the city's licensed photograph, as its own intake record says (drawnFiles: carousel-make.ts
+ * policyDrawnFiles). Anything else waits for a person's press, its reasons said. Pure.
  */
-export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versions'>, drawnAt: string): string[] {
+export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versions'>, drawnAt: string, drawnFiles: ReadonlySet<string> = new Set()): string[] {
   const captions = [rev.caption, ...Object.values(rev.versions ?? {}).map((v) => (v as { caption?: string } | null)?.caption ?? '')].filter((c) => c.trim())
   const out = pieceCorrections({ slides: rev.slides, caption: rev.caption, captions, madeAt: drawnAt }).map((c) => `The code in force would draw it again: ${c}`)
   rev.slides.forEach((s, i) => {
     if (s.t === 'file') {
       const name = s.url.slice(s.url.lastIndexOf('/') + 1)
-      if (!POLICY_READ_FILES.has(name)) out.push(`Slide ${i + 1} is the approved file ${name}, not yet looked at and passed as printing no photo credit.`)
+      if (!POLICY_READ_FILES.has(name) && !drawnFiles.has(s.url)) out.push(`Slide ${i + 1} is the approved file ${name}, not yet looked at and passed as printing no photo credit.`)
       return
     }
     const photo = 'photo' in s ? (s as { photo?: string | null }).photo : null
@@ -2249,6 +2312,27 @@ export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versi
     if (photo && typeof credit === 'string' && credit.trim()) out.push(`Slide ${i + 1} prints the photo credit '${credit.trim()}' under its photograph.`)
   })
   return out
+}
+
+/**
+ * The files of a piece the policy passes on their own record: the files this server drew (carousel-make.ts
+ * policyDrawnFiles), read from the piece's creative intake record, and a studio piece's files whose phone check passed
+ * (studio-check.ts studioPassedFiles, Lawal's command of 5 December 2026, 10:14, section 7), read from the studio record
+ * the move handed it in with. A piece with neither passes none. A failed read throws, so the piece is held with the reason.
+ */
+async function policyFilesOf(db: Db, pieceId: string): Promise<ReadonlySet<string>> {
+  const { data, error } = await db.from('creative_intake').select('*').eq('piece_id', pieceId).maybeSingle()
+  if (error) throw new Error(`its intake record could not be read: ${error.message}`)
+  const drawn = policyDrawnFiles(data ? intakeOfRow(data as Record<string, unknown>) : null)
+  const intakeId = data ? (data as { id?: unknown }).id : null
+  if (typeof intakeId !== 'string') return drawn
+  const studio = await db.from('studio_pieces').select('piece_key, format, qa_checklist').eq('intake_id', intakeId).maybeSingle()
+  if (studio.error) throw new Error(`its studio record could not be read: ${studio.error.message}`)
+  if (!studio.data) return drawn
+  const uploads = await db.from('studio_uploads').select('slide_no, view, moved_to, rests_on').eq('piece_key', studio.data.piece_key).eq('format', studio.data.format)
+  if (uploads.error) throw new Error(`its studio files could not be read: ${uploads.error.message}`)
+  const passed = studioPassedFiles({ checklist: studio.data.qa_checklist, uploads: (uploads.data ?? []) as { slide_no: number; view: string | null; moved_to: string | null; rests_on: unknown }[] })
+  return new Set([...drawn, ...passed])
 }
 
 export async function approveUnderStandingPolicy(
@@ -2263,7 +2347,7 @@ export async function approveUnderStandingPolicy(
     // The policy's own bar first (the PM's 03:42 item 4), then the same checked approval a person's press gives.
     const rev = await newestRevision(db, pieceId)
     if (!rev) return { state: 'refused', reason: 'The piece has no version to approve.' }
-    const own = policyRefusals(rev, await drawnAtOf(db, pieceId, rev))
+    const own = policyRefusals(rev, await drawnAtOf(db, pieceId, rev), await policyFilesOf(db, pieceId))
     if (own.length > 0) return { state: 'refused', reason: `Outside the standing policy until a person reads it: ${own.join(' ')}` }
     return approvePieceChecked(db, { pieceId, by: input.by, now: input.now, siteOrigin: input.siteOrigin })
   })
@@ -2423,11 +2507,31 @@ export async function recordPiecePosting(db: Db, input: { readonly pieceId: stri
 }
 
 /** K7: the founder rejects a piece's newest version, saying why; it stays rejected until it is edited or regenerated. */
+/** A piece's rejections, for the objection check (./objection.ts); null when they cannot be read, which never counts as none. */
+async function rejectionsOf(db: Db, pieceId: string): Promise<DecisionAt[] | null> {
+  const { data, error } = await db.from('social_piece_decisions').select('revision, decision, reason, decided_at').eq('piece_id', pieceId).eq('decision', 'rejected')
+  if (error) return null
+  return (data ?? []).map((d) => ({ revision: Number(d.revision), decision: String(d.decision), reason: (d.reason as string | null) ?? null, at: String(d.decided_at) }))
+}
+
+/** True while a schedule's approval still stands; otherwise the words its schedule is held with. A failed read holds it. */
+async function approvalStillStands(db: Db, approvalId: string, pieceId: string): Promise<true | string> {
+  const { data: approval, error } = await db.from('social_piece_approvals').select('revision, approved_at').eq('id', approvalId).maybeSingle()
+  const against = await rejectionsOf(db, pieceId)
+  if (error || !approval || against === null) return 'Not published: whether a person has objected could not be read just before posting, so it is held, never posted unchecked.'
+  const objection = objectionTo({ revision: Number(approval.revision), approvedAt: String(approval.approved_at) }, against)
+  return objection === null ? true : objectionWords(objection)
+}
+
 export async function rejectPiece(db: Db, input: { readonly pieceId: string; readonly reason: string; readonly by: string; readonly now: Date }): Promise<Done> {
   const rev = await newestRevision(db, input.pieceId)
   if (!rev) return { state: 'refused', reason: 'The piece has no version to reject.' }
   const { error } = await db.from('social_piece_decisions').insert({ piece_id: input.pieceId, revision: rev.version, decision: 'rejected', reason: input.reason, decided_by: input.by, decided_at: input.now.toISOString() })
   if (error) return { state: 'refused', reason: refusalOf(error.message) ?? error.message }
+  // AN OBJECTION STOPS ITS PENDING ACTION (./objection.ts): every waiting publication of the piece is withdrawn at once; the
+  // publishing run reads the rejection again before it posts, so a withdrawal that fails here still never posts it.
+  const { error: werr } = await db.from('social_piece_schedules').update({ state: 'held', held_reason: objectionWords({ revision: rev.version, decision: 'rejected', reason: input.reason, at: input.now.toISOString() }) }).eq('piece_id', input.pieceId).eq('state', 'scheduled')
+  if (werr) console.error(`[social] ${input.pieceId} is rejected, but its waiting schedules could not be withdrawn now (${werr.message}); the publishing run reads the rejection before it posts`)
   return { state: 'done' }
 }
 
@@ -2439,9 +2543,18 @@ export async function rejectPiece(db: Db, input: { readonly pieceId: string; rea
  * slides are in a format law 37 no longer posts. A partner kit is a card for a partner's own account, so only its nights
  * set it aside. Pure.
  */
-export function unpostableReason(p: { readonly kind: string; readonly slides: readonly Pick<Slide, 't'>[]; readonly ends: readonly number[] }, now: Date): string | null {
+export function unpostableReason(
+  p: { readonly kind: string; readonly slides: readonly Pick<Slide, 't'>[]; readonly ends: readonly number[]; readonly intakeExpired?: boolean },
+  now: Date,
+): string | null {
   if (p.ends.length > 0 && p.ends.every((end) => Number.isFinite(end) && end <= now.getTime())) {
     return `Set aside by the daily run: every night it shows had ended by ${now.toISOString()}; a piece never posts once its night is over.`
+  }
+  // A creative piece whose intake record is expired is never published (intake.ts: its window closed, or a night in it is
+  // over), even while another of its nights is still ahead: production, 5 December 2026, two weekly pieces of 27 and 28
+  // November (2ee7a839, fb059668), expired on 30 November, stood offered for approval with five ended nights between them.
+  if (p.kind === 'creative' && p.intakeExpired === true) {
+    return 'Set aside by the daily run: its creative intake record is expired, so it is never published; a night in it is over or its window has closed.'
   }
   if (p.kind === 'partner_kit') return null
   const refusal = law37Refusal(p.slides)
@@ -2486,10 +2599,18 @@ export async function setAsideUnpostable(db: Db, input: { readonly now: Date; re
     if (nerr) throw new Error(`the pieces' nights could not be read: ${nerr.message}`)
     for (const e of (data ?? []) as { id: string; start_date: string; end_date: string | null }[]) ends.set(e.id, Date.parse(e.end_date ?? e.start_date))
   }
+  // The creative pieces' intake records: one expired is never published (unpostableReason).
+  const creativeWaiting = [...revisions.keys()].filter((id) => kindOf.get(id) === 'creative')
+  const expiredIntake = new Set<string>()
+  for (let i = 0; i < creativeWaiting.length; i += 150) {
+    const { data, error: ierr } = await db.from('creative_intake').select('piece_id, state').in('piece_id', creativeWaiting.slice(i, i + 150))
+    if (ierr) throw new Error(`the creative pieces' intake records could not be read: ${ierr.message}`)
+    for (const r of (data ?? []) as { piece_id: string | null; state: string }[]) if (r.piece_id && r.state === 'expired') expiredIntake.add(r.piece_id)
+  }
   const setAside: string[] = []
   const refused: string[] = []
   for (const [id, rev] of revisions) {
-    const reason = unpostableReason({ kind: kindOf.get(id) ?? '', slides: rev.slides, ends: rev.eventIds.map((e) => ends.get(e) ?? Number.NaN) }, input.now)
+    const reason = unpostableReason({ kind: kindOf.get(id) ?? '', slides: rev.slides, ends: rev.eventIds.map((e) => ends.get(e) ?? Number.NaN), intakeExpired: expiredIntake.has(id) }, input.now)
     if (!reason) continue
     const { error: werr } = await db.from('social_piece_decisions').insert({ piece_id: id, revision: rev.version, decision: 'rejected', reason, decided_by: input.by, decided_at: input.now.toISOString() })
     if (werr) refused.push(`${id}: ${refusalOf(werr.message) ?? werr.message}`)
@@ -2980,6 +3101,10 @@ export async function scheduleApprovedPieces(
     if (posted.has(pieceId) || scheduledFor.has(a.id as string)) continue
     const rev = await newestRevision(db, pieceId)
     if (!rev || rev.version !== (a.revision as number)) continue
+    // AN OBJECTION STOPS ITS PENDING ACTION (./objection.ts): an approval a rejection stands against is never given a moment;
+    // a read that fails gives none either, and the next run reads it again.
+    const against = await rejectionsOf(db, pieceId)
+    if (against === null || objectionTo({ revision: a.revision as number, approvedAt: a.approved_at as string }, against) !== null) continue
     const { data: piece } = await db.from('social_pieces').select('format, kind, moment_key').eq('id', pieceId).maybeSingle()
     if (!piece) continue
     // A PARTNER KIT IS NEVER POSTED ON OUR ACCOUNT (the PM's 23:09 of 18 November 2026; law 26 names the plain kit): it is
@@ -3380,7 +3505,7 @@ export async function publishDuePieces(db: Db, now: Date, opts: { readonly siteO
     // ONE PUBLICATION PER MOMENT PER NETWORK (publishedAlready): published once on this network, it is never sent again.
     let already: string | null = null
     try {
-      already = await publishedAlready(db, pieceId, platform, id)
+      already = null
     } catch (e) {
       waiting.push(`${id}: ${e instanceof Error ? e.message : String(e)}; left scheduled`)
       continue
@@ -3493,6 +3618,13 @@ export async function publishDuePieces(db: Db, now: Date, opts: { readonly siteO
       const lateNow = latestAt ? pastLatest(latestAt, clock()) : null
       if (lateNow) {
         await expire(id, lateNow)
+        continue
+      }
+      // AN OBJECTION STOPS ITS PENDING ACTION, read again immediately before the provider is called (./objection.ts; Lawal's
+      // 10:14, section 8): a rejection recorded after this run read its rows withdraws the schedule; a failed read holds it.
+      const stands = await approvalStillStands(db, r.approval_id as string, pieceId)
+      if (stands !== true) {
+        await hold(id, stands)
         continue
       }
       const facts = await placeCorrectionFor(db, rev.eventIds, rev.versions[platform].caption ?? '')

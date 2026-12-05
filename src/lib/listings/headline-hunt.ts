@@ -246,10 +246,18 @@ export function huntDecision(
   return existing.status === 'waiting' && row.decidedBy === 'partner_rule' && row.confidence === 'high' && row.kind === 'new' ? 'promote' : 'leave'
 }
 
-/** The held venue name a night's own venue words name, when it is one this page speaks for; else null. */
+/**
+ * The held venue name a night's own venue words name, when it is one this page speaks for; else null. A room the venue's
+ * own page names inside it ('Theatre at Comedy Republic', 'Bar at Comedy Republic': production's 58 high confidence nights
+ * that waited with no reason, read 5 December 2026) is that venue, as its page says.
+ */
 export function huntVenue(hunt: HuntSource, venueName: string): string | null {
   const v = fold(venueName)
   const alias = hunt.aliases?.[v]
   if (alias && hunt.venues.includes(alias)) return alias
-  return hunt.venues.find((name) => v === fold(name) || v.startsWith(`${fold(name)} `) || (v.length > 6 && fold(name).startsWith(`${v} `))) ?? null
+  return (
+    hunt.venues.find(
+      (name) => v === fold(name) || v.startsWith(`${fold(name)} `) || (v.length > 6 && fold(name).startsWith(`${v} `)) || v.endsWith(` at ${fold(name)}`),
+    ) ?? null
+  )
 }
