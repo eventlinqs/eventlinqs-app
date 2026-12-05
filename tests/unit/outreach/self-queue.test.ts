@@ -110,7 +110,7 @@ describe('the next sending window, from today (laws 42, 44 and 55)', () => {
 describe('the self queue', () => {
   type Call = { table: string; op: string; payload: unknown; filters: [string, unknown][] }
   const fakeDb = (
-    rows: { id: string; template: string; checked?: boolean; basis?: string | null; mail: ReturnType<typeof letter> }[],
+    rows: { id: string; template: string; checked?: boolean; checkedBy?: string | null; basis?: string | null; mail: ReturnType<typeof letter> }[],
     mode = 'live',
     queuedRows: { id: string; contact_id: string; scheduled_for: string }[] = [],
   ) => {
@@ -133,7 +133,7 @@ describe('the self queue', () => {
         }
         if (table === 'organiser_contacts') {
           const r = rows.find((x) => `c-${x.id}` === id())
-          return { data: { basis: r?.basis === undefined ? 'conspicuous_publication' : r.basis, no_marketing_statement_checked: r?.checked ?? true, organiser_id: 'o1', address: ADDRESS }, error: null }
+          return { data: { basis: r?.basis === undefined ? 'conspicuous_publication' : r.basis, no_marketing_statement_checked: r?.checked ?? true, page_checked_by: r?.checkedBy === undefined ? 'engine' : r.checkedBy, organiser_id: 'o1', address: ADDRESS }, error: null }
         }
         if (table === 'organiser_venues') return { data: [], error: null }
         return { data: null, error: { message: `unexpected ${call.op} on ${table}` } }
@@ -174,14 +174,17 @@ describe('the self queue', () => {
       { id: 'bad-words', template: 'acq_first v1', mail: letter('Stage 29 Studios', 'Bendigo') },
       { id: 'unchecked', template: 'acq_first v1', checked: false, mail: letter('Where You Meet', 'Geelong') },
       { id: 'no-basis', template: 'acq_first v1', basis: null, mail: letter('Tipsy Sketching Club', 'Geelong') },
+      // Lawal's 19:42 (1) of 5 December 2026: a person's tick alone queues nothing; the engine's own check is recorded first.
+      { id: 'person-only', template: 'acq_first v1', checkedBy: null, mail: letter('Where You Meet', 'Geelong') },
     ])
     const r = await queueApprovedHeldLetters(db, { now: NOW, policy })
     expect(r.queued).toEqual([])
-    expect(r.waiting.map((w) => w.id).sort()).toEqual(['bad-words', 'geelong', 'no-basis', 'unchecked', 'v2'])
+    expect(r.waiting.map((w) => w.id).sort()).toEqual(['bad-words', 'geelong', 'no-basis', 'person-only', 'unchecked', 'v2'])
     expect(calls.some((c) => c.op === 'update')).toBe(false)
     // The engine's own page check clears an address, never a person's (the PM's 15:48 of 22 November 2026, F5 (c)).
     expect(r.waiting.find((w) => w.id === 'unchecked')?.reasons.join(' ')).toContain("the engine's page check has not read its address yet")
     expect(r.waiting.find((w) => w.id === 'unchecked')?.reasons.join(' ')).not.toContain("a person's")
+    expect(r.waiting.find((w) => w.id === 'person-only')?.reasons.join(' ')).toContain("a person ticked its address, and the engine's own check of it is not recorded yet")
   })
 
   test('with the sender in test or hold mode nothing queues itself, so test mode never fails a letter', async () => {

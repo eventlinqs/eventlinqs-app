@@ -33,12 +33,23 @@ export type PageAtSend =
   | { readonly state: 'clear'; readonly pageSha256: string }
   | { readonly state: 'changed'; readonly why: string }
   | { readonly state: 'unread'; readonly why: string }
+  | { readonly state: 'unchecked'; readonly why: string }
   | { readonly state: 'not asked' }
+
+/**
+ * A PERSON'S TICK ALONE SENDS NOTHING (Lawal, 5 December 2026, 19:42 (1): "The engine's own recorded check against Spam
+ * Act 2003 Schedule 2 clause 4, per address, automatically"). An address cleared on its page goes only once the engine
+ * has recorded its own check of it (organiser_page_checks, page_checked_by 'engine'); until then the letter stays queued
+ * and the engine's turn (./engine-recheck.ts, 23:45 in Melbourne) reads the page. Read on production at 21:42 that night:
+ * 60 addresses carried a person's tick and no engine check.
+ */
+export const UNCHECKED_WORDS =
+  "the engine's own check of its address against Spam Act 2003 Schedule 2 clause 4 is not recorded yet, and a person's tick alone sends nothing (Lawal, 5 December 2026, 19:42 (1)); the engine reads its page in the 23:45 turn"
 
 export async function pageAtSend(db: Db, fetcher: Fetcher, contactId: string, pauseMs = 1000): Promise<PageAtSend> {
   const { data, error } = await db
     .from('organiser_contacts')
-    .select('id, organiser_id, address, basis, published_on_url, organisers(website_url)')
+    .select('id, organiser_id, address, basis, published_on_url, page_checked_by, organisers(website_url)')
     .eq('id', contactId)
     .maybeSingle()
   if (error || !data) return { state: 'unread', why: `the address's record could not be read${error ? `: ${error.message}` : ''}` }
@@ -48,10 +59,12 @@ export async function pageAtSend(db: Db, fetcher: Fetcher, contactId: string, pa
     address: string
     basis: string | null
     published_on_url: string | null
+    page_checked_by: string | null
     organisers: { website_url: string | null } | null
   }
   if (row.basis !== 'conspicuous_publication') return { state: 'not asked' }
   if (!row.published_on_url) return { state: 'changed', why: 'no page is on record for the address it was cleared on' }
+  if (row.page_checked_by !== 'engine') return { state: 'unchecked', why: UNCHECKED_WORDS }
   const page = await readPublishedPage(fetcher, row.published_on_url, pauseMs)
   if ('why' in page) return page.lasting ? { state: 'changed', why: page.why } : { state: 'unread', why: page.why }
   const refusal = recheckRefusal(
