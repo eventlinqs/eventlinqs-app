@@ -99,26 +99,34 @@ describe('Graph', () => {
 })
 
 describe('business hours in the recipient zone', () => {
-  // LAW 44 (Lawal, 21 November 2026, 01:16): Monday to Saturday, from 06:00 and out before 09:00 in the recipient's
-  // city; never on a Sunday, never between nine and five.
-  test('Saturday 07:00 and Thursday 06:00 in Melbourne are in; a Sunday, 09:00, Thursday 10:00 and 05:59 are refused', () => {
-    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
+  // LAW 44 (Lawal, 21 November 2026, 01:16): from 06:00 and out before 09:00 in the recipient's city, never between nine
+  // and five; its Monday to Saturday narrowed to Monday to Friday by LAW 55 (Lawal, 28 November 2026, 22:32: "no official
+  // communication goes out on weekends"; src/lib/comms/law-55.ts).
+  test('Thursday 06:00 and Friday 07:00 in Melbourne are in; Saturday 07:00, a Sunday, 09:00, Thursday 10:00 and 05:59 are refused', () => {
     expect(inBusinessHours(new Date('2026-10-28T19:00:00Z'), 'Australia/Melbourne')).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-29T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne')).toBe(false)
     expect(inBusinessHours(new Date('2026-10-31T20:00:00Z'), 'Australia/Melbourne')).toBe(false)
-    expect(inBusinessHours(new Date('2026-10-30T22:00:00Z'), 'Australia/Melbourne')).toBe(false)
+    expect(inBusinessHours(new Date('2026-10-29T22:00:00Z'), 'Australia/Melbourne')).toBe(false)
     expect(inBusinessHours(new Date('2026-10-28T23:00:00Z'), 'Australia/Melbourne')).toBe(false)
-    expect(inBusinessHours(new Date('2026-10-30T18:59:00Z'), 'Australia/Melbourne')).toBe(false)
+    expect(inBusinessHours(new Date('2026-10-29T18:59:00Z'), 'Australia/Melbourne')).toBe(false)
   })
-  test('the stored window is read, and a malformed one is never guessed at', () => {
-    const sundays = sendWindowOf({ send_days: [7], send_from_minute: 360, send_until_minute: 540 })
-    expect(inBusinessHours(new Date('2026-10-31T20:00:00Z'), 'Australia/Melbourne', sundays)).toBe(true)
-    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne', sundays)).toBe(false)
+  test('the stored window is read, a weekend day in it is never a sending day, and a malformed one is never guessed at', () => {
+    const thursdays = sendWindowOf({ send_days: [4], send_from_minute: 360, send_until_minute: 540 })
+    expect(inBusinessHours(new Date('2026-10-28T20:00:00Z'), 'Australia/Melbourne', thursdays)).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-29T20:00:00Z'), 'Australia/Melbourne', thursdays)).toBe(false)
+    // Production's stored days were Monday to Saturday (outreach_sender.send_days, read 5 December 2026): Saturday is dropped.
+    const stored = sendWindowOf({ send_days: [1, 2, 3, 4, 5, 6], send_from_minute: 360, send_until_minute: 540 })
+    expect(stored.days).toEqual([1, 2, 3, 4, 5])
+    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne', stored)).toBe(false)
+    expect(sendWindowOf({ send_days: [6, 7], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf(null)).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf({ send_days: [], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf({ send_days: [1, 8], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
-    expect(sendWindowOf({ send_days: [6], send_from_minute: 540, send_until_minute: 360 })).toEqual(DEFAULT_SEND_WINDOW)
-    expect(DEFAULT_SEND_WINDOW).toEqual({ days: [1, 2, 3, 4, 5, 6], fromMinute: 360, untilMinute: 540 })
-    expect(sendWindowWords(DEFAULT_SEND_WINDOW)).toBe('Monday to Saturday, 06:00 to 09:00')
+    expect(sendWindowOf({ send_days: [5], send_from_minute: 540, send_until_minute: 360 })).toEqual(DEFAULT_SEND_WINDOW)
+    expect(DEFAULT_SEND_WINDOW).toEqual({ days: [1, 2, 3, 4, 5], fromMinute: 360, untilMinute: 540 })
+    expect(sendWindowWords(DEFAULT_SEND_WINDOW)).toBe('Monday to Friday, 06:00 to 09:00')
+    expect(sendWindowWords(stored)).toBe('Monday to Friday, 06:00 to 09:00')
   })
   test('the same instant read in Perth is three hours earlier: 07:00 in Melbourne is 04:00 there, outside', () => {
     expect(inBusinessHours(new Date('2026-10-28T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
@@ -166,7 +174,7 @@ function fakeDb(answer: (call: Call, shape: 'many' | 'one') => { data: unknown; 
   return { db: db as unknown as SupabaseClient<Database>, calls }
 }
 
-// Inside law 44's window (Monday to Saturday, 06:00 to before 09:00 in the recipient's city): Thursday 07:00, Melbourne.
+// Inside law 44's window (Monday to Friday under LAW 55, 06:00 to before 09:00 in the recipient's city): Thursday 07:00, Melbourne.
 const THURSDAY_7_MELBOURNE = new Date('2026-10-28T20:00:00Z')
 const QUEUED = [
   { id: 'q-ok', comms_category: 'PERM', contact_id: 'c-ok', subject: 'Your nights', body: 'Hi Sam,\nEventLinqs.', in_reply_to: null },
@@ -183,10 +191,12 @@ type Conversation = {
 }
 function standardDb(
   mode: string,
-  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string } = {},
+  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string; organisationReplies?: { contact_id: string; received_at: string; outcome?: string }[] } = {},
 ) {
   return fakeDb((call, shape) => {
     const has = (k: string, v?: unknown) => call.filters.some(([fk, fv]) => fk === k && (v === undefined || fv === v))
+    // THE ORGANISATION'S REPLIES, read by the organiser's contacts (in) by the one first letter rule and the contact policy.
+    if (opts.organisationReplies && call.table === 'outreach_replies' && call.op === 'select' && has('in:contact_id')) return { data: opts.organisationReplies, error: null }
     // THE CONVERSATION: read by the contact (eq), where the contact policy reads by organiser (in).
     if (call.table === 'outreach_touches' && call.op === 'select' && has('eq:state', 'sent') && has('eq:contact_id')) return { data: opts.conversation?.ours ?? [], error: null }
     if (call.table === 'outreach_replies' && call.op === 'select' && has('eq:contact_id')) return { data: opts.conversation?.theirs ?? [], error: null }
@@ -200,11 +210,26 @@ function standardDb(
     }
     if (call.table === 'outreach_message_mailboxes' && call.op === 'upsert') return { data: null, error: null }
     if (call.table === 'outreach_unsubscribes' && has('eq:email')) return { data: (opts.stopped ?? []).filter((e) => has('eq:email', e)).map((email) => ({ email })), error: null }
-    if (call.table === 'outreach_sender') return { data: { mode, from_address: 'hello@eventlinqs.com', test_domain: 'eventlinqs.com' }, error: null }
+    if (call.table === 'outreach_sender')
+      return { data: { mode, from_address: 'hello@eventlinqs.com', test_domain: 'eventlinqs.com', ...(opts.sendDays ? { send_days: opts.sendDays, send_from_minute: 360, send_until_minute: 540 } : {}) }, error: null }
     if (call.table === 'rpc:outreach_close_stuck_sends') return { data: 0, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select' && call.filters.some(([k, v]) => k === 'eq:state' && v === 'queued')) return { data: opts.queued ?? QUEUED, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select') return { data: [], error: null }
-    if (call.table === 'organiser_contacts' && call.op === 'select') return { data: { id: 'c-ok', organiser_id: 'o1', address: opts.address ?? 'sam@eventlinqs.com', unsubscribe_token: TOKEN, basis: 'conspicuous_publication', stated_address: opts.stated ?? null }, error: null }
+    if (call.table === 'organiser_contacts' && call.op === 'select')
+      return {
+        data: {
+          id: 'c-ok',
+          organiser_id: 'o1',
+          address: opts.address ?? 'sam@eventlinqs.com',
+          unsubscribe_token: TOKEN,
+          basis: 'conspicuous_publication',
+          stated_address: opts.stated ?? null,
+          published_on_url: opts.pageUrl ?? null,
+          organisers: { website_url: opts.website ?? null },
+        },
+        error: null,
+      }
+    if (call.table === 'organiser_contacts' && call.op === 'update') return { data: null, error: null }
     if (call.table === 'organiser_venues') return { data: [], error: null }
     // The contact policy's reads (src/lib/outreach/contact-policy.ts): an organiser with no account, nothing heard back,
     // no address suppressed, nothing bounced.
@@ -394,8 +419,8 @@ describe('the run', () => {
     expect(Buffer.from(mail[0].base64Mime, 'base64').toString('utf8').split('\r\n\r\n')[0]).toMatch(/In-Reply-To: <hand@outlook>/)
   })
 
-  // HOW FAST WE ANSWER (Lawal, 25 November 2026, 15:14 and 15:16): never under 50 minutes; inside 07:00 to 21:00 every
-  // day, so an answer goes on a Sunday evening, when no letter does (law 44).
+  // HOW FAST WE ANSWER (Lawal, 25 November 2026, 15:14 and 15:16): never under 50 minutes; inside 07:00 to 21:00, so an
+  // answer goes on a Saturday morning, when no letter does; on a Sunday LAW 55 holds it (the test below).
   test('an answer not yet 50 minutes old waits for a later run; at 50 minutes it goes', async () => {
     const reply = { ...QUEUED[0], id: 'q-young', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>', outreach_templates: { key: 'reply_cost' } }
     const young = standardDb('test', { queued: [reply], address: 'sam@venue.example', receivedAt: new Date(THURSDAY_7_MELBOURNE.getTime() - 30 * 60_000).toISOString() })
@@ -409,15 +434,46 @@ describe('the run', () => {
     expect(s2.failed.map((f) => f.id)).toEqual(['q-young'])
   })
 
-  test('on a Sunday at 19:00 in Melbourne an answer goes; a letter keeps law 44 and waits', async () => {
+  // LAW 55 (Lawal, 28 November 2026, 22:32 and 22:35: "unless very important or inquiries are responded to on Saturdays",
+  // "never on Sunday"), newer than the answering hours of 25 November, governs the weekend (LAW 56): an answer to an
+  // enquiry goes on a Saturday inside its hours, never on a Sunday; the confirmations the law asks for (a stop, a take
+  // down, a withdrawal: ./answer-timing.ts ACT_NOW_KEYS) go any day (LAW 55 (f)).
+  test('on a Sunday at 19:00 in Melbourne an answer waits for Monday and nothing is written; a stop confirmation goes', async () => {
     const sunday = new Date('2026-11-01T08:00:00Z')
     const reply = { ...QUEUED[0], id: 'q-sunday', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>' }
     const letter = { ...QUEUED[1], id: 'q-letter' }
-    const { db } = standardDb('test', { queued: [reply, letter], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
-    const r = await runOutreachSender(db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    const held = standardDb('test', { queued: [reply, letter], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
+    const r = await runOutreachSender(held.db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.outsideHours).toBe(2)
+    expect(r.failed).toEqual([])
+    expect(r.weekendHold).toBe('law 55: no official mail at the weekend; it may go from Monday 2 November 2026, 06:00 in Melbourne; the letter stays queued')
+    expect(held.calls.some((c) => c.op === 'update')).toBe(false)
+    const stop = { ...reply, id: 'q-stop', outreach_templates: { key: 'reply_stop' } }
+    const goes = standardDb('test', { queued: [stop], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
+    const s = await runOutreachSender(goes.db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    // The confirmation passed LAW 55 and reached the transport (test mode refuses an outside address, and says so).
+    expect(s.failed.map((f) => f.id)).toEqual(['q-stop'])
+  })
+
+  test('on a Saturday at 07:00 in Melbourne, with the stored days Monday to Saturday, a letter waits and an answer goes', async () => {
+    const saturday = new Date('2026-10-30T20:00:00Z')
+    const reply = { ...QUEUED[0], id: 'q-answer', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>' }
+    const letter = { ...QUEUED[1], id: 'q-letter' }
+    const { db, calls } = standardDb('test', { queued: [letter, reply], address: 'sam@venue.example', receivedAt: '2026-10-30T18:00:00Z', sendDays: [1, 2, 3, 4, 5, 6] })
+    const r = await runOutreachSender(db, { now: saturday, origin: 'https://www.eventlinqs.com.au', graph: null })
     expect(r.outsideHours).toBe(1)
-    // The answer passed the hours and reached the transport (test mode refuses an outside address, and says so).
-    expect(r.failed.map((f) => f.id)).toEqual(['q-sunday'])
+    expect(r.weekendHold).toBe('law 55: no official mail at the weekend; it may go from Monday 2 November 2026, 06:00 in Melbourne; the letter stays queued')
+    // Only the answer reached the transport; the letter was never claimed.
+    expect(r.failed.map((f) => f.id)).toEqual(['q-answer'])
+    expect(calls.some((c) => c.op === 'update' && c.filters.some(([k, v]) => k === 'eq:id' && v === 'q-letter'))).toBe(false)
+  })
+
+  test('to our own test mailbox the weekend does not apply: it is not a recipient', async () => {
+    const saturday = new Date('2026-10-30T20:00:00Z')
+    const { db } = standardDb('test', { queued: [{ ...QUEUED[0], id: 'q-own' }], address: 'sam@eventlinqs.com', sendDays: [1, 2, 3, 4, 5, 6] })
+    const r = await runOutreachSender(db, { now: saturday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.sent).toEqual(['q-own'])
+    expect(r.weekendHold).toBeUndefined()
   })
 
   test("a letter slotted earlier today, or with no slot, is today's and is not re planned", async () => {
@@ -506,6 +562,116 @@ describe('its words, read again at send time', () => {
     const { db } = standardDb('test', { queued: [{ ...QUEUED[0], id: 'q-v2' }] })
     const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
     expect(r.sent).toEqual(['q-v2'])
+    expect(r.refused).toEqual([])
+  })
+})
+
+// THE PAGE, READ AGAIN AT THE MINUTE IT WOULD LEAVE (the organiser acquisition order of 5 December 2026, A1;
+// src/lib/outreach/send-recheck.ts): on a live send to an outside address, an unasked letter goes only while the page its
+// address was cleared on still carries the basis. Live mode through a stand in Graph; the page through a stand in fetcher.
+describe('the page read again at send (A1)', () => {
+  const cfg: GraphConfig = { tenantId: 't', clientId: 'c', clientSecret: 's', mailbox: 'hello@eventlinqs.com' }
+  const PAGE = 'https://venue.example/contact'
+  const ROBOTS = 'https://venue.example/robots.txt'
+  const ALLOW = { status: 200, body: 'User-agent: *\nAllow: /' }
+  beforeEach(() => forgetGraphToken())
+  const graphOf = (sent: string[]) => async (url: string, init?: RequestInit) => {
+    if (url.includes('/token')) return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3599 }))
+    sent.push(String(init?.body ?? ''))
+    return new Response('', { status: 202 })
+  }
+  const pagesOf = (pages: Record<string, { status: number; body: string } | 'no answer'>, asked: string[]) =>
+    (async (url: string) => {
+      asked.push(url)
+      const p = pages[url]
+      if (!p || p === 'no answer') throw new Error('no answer')
+      return { status: p.status, text: async () => p.body }
+    }) as never
+  const live = (pages: Record<string, { status: number; body: string } | 'no answer'>, opts: { receivedAt?: string; queued?: unknown[] } = {}) => {
+    const { db, calls } = standardDb('live', { queued: [QUEUED[0]], address: 'sam@venue.example', pageUrl: PAGE, website: 'https://venue.example', ...opts })
+    const sent: string[] = []
+    const asked: string[] = []
+    const run = () =>
+      runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: cfg, fetchImpl: graphOf(sent), pageFetcher: pagesOf(pages, asked), pagePauseMs: 0 })
+    return { calls, sent, asked, run }
+  }
+
+  test('the page still publishes the address with no statement against messages: the letter goes', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Bookings: sam@venue.example</p>' } })
+    const r = await t.run()
+    expect(t.asked).toEqual([ROBOTS, PAGE])
+    expect(r.sent).toEqual(['q-ok'])
+    expect(t.sent).toHaveLength(1)
+  })
+
+  test('the page now says "no unsolicited emails": the letter is voided with the words quoted, the address unticked, nothing sent', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Bookings: sam@venue.example. No unsolicited emails please.</p>' } })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(t.sent).toHaveLength(0)
+    const why = 'its page was read again at send and no longer carries the basis: a statement against messages on its page: "No unsolicited"'
+    expect(r.refused).toEqual([{ id: 'q-ok', reason: why }])
+    const voided = t.calls.find((c) => c.table === 'outreach_touches' && c.op === 'update' && (c.payload as { state?: string }).state === 'void')
+    expect(voided?.payload).toEqual({ state: 'void', void_reason: why })
+    const untick = t.calls.find((c) => c.table === 'organiser_contacts' && c.op === 'update')
+    expect(untick?.payload).toEqual({ no_marketing_statement_checked: false, engine_check_note: why, engine_checked_on: '2026-10-29' })
+    expect(t.calls.some((c) => c.op === 'update' && (c.payload as { state?: string }).state === 'sending')).toBe(false)
+  })
+
+  test('the page no longer publishes the address: voided, nothing sent', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Write to us at events@venue.example</p>' } })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(r.refused[0].reason).toContain('its page no longer publishes the address')
+  })
+
+  test('the page could not be read this minute: the letter stays queued, nothing voided, nothing sent', async () => {
+    const t = live({ [ROBOTS]: 'no answer' })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(r.refused).toEqual([{ id: 'q-ok', reason: 'its page could not be read again: robots.txt answered nothing: not read; not sent on a guess' }])
+    expect(t.calls.some((c) => c.op === 'update')).toBe(false)
+  })
+
+  test('an answer to their own message is not asked about the page', async () => {
+    const t = live({}, { receivedAt: '2026-10-28T18:00:00Z', queued: [{ ...QUEUED[0], in_reply_to: '<theirs@venue.example>' }] })
+    const r = await t.run()
+    expect(t.asked).toEqual([])
+    expect(r.sent).toEqual(['q-ok'])
+  })
+})
+
+/*
+ * THE ONE FIRST LETTER RULE, BOTH SIDES, AT THE ONE SEND PATH (Lawal's 19:35 of 5 December 2026, condition 3: "The one
+ * first letter rule refuses only unsolicited acquisition repeats. It never blocks a reply, a follow up they asked for,
+ * activation, or a relationship under way. Tests prove both sides."). The rule runs on a step 1 letter only (sender.ts),
+ * and the database keeps step for cadence alone (outreach_touches_step_is_cadence, read on production at 21:26 that
+ * night: "CHECK (((purpose = 'cadence'::text) = (step IS NOT NULL)))", no step 1 row of any other purpose), so an answer
+ * and a relationship message can never meet it. One run, one organisation that has written back: the answer and the
+ * relationship message leave; the cold first letter is refused by the rule, in its words.
+ */
+describe('the one first letter rule refuses a cold repeat and never a reply or a relationship under way', () => {
+  beforeEach(() => clearRecordedOutreachMail())
+  const RECEIVED = '2026-10-28T18:00:00Z'
+  const REPLIED = [{ contact_id: 'c-ok', received_at: '2026-10-27T22:00:00Z', outcome: 'interested' }]
+  const answer = { ...QUEUED[0], id: 'q-answer', purpose: 'reply', step: null, comms_category: 'ACQ', in_reply_to: '<theirs@eventlinqs.com>' }
+  const partner = { ...QUEUED[0], id: 'q-partner', purpose: 'relationship', step: null, comms_category: 'ACQ', subject: 'Your next night' }
+  const cold = { ...QUEUED[0], id: 'q-cold', purpose: 'cadence', step: 1, comms_category: 'ACQ', subject: 'Sell your nights on EventLinqs' }
+
+  test('after their reply: the answer and the relationship message leave; the cold first letter is voided by the rule', async () => {
+    const { db, calls } = standardDb('test', { queued: [answer, partner, cold], receivedAt: RECEIVED, organisationReplies: REPLIED })
+    const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect([...r.sent].sort()).toEqual(['q-answer', 'q-partner'])
+    expect(r.refused).toEqual([{ id: 'q-cold', reason: expect.stringMatching(/^they have replied \(sam@eventlinqs\.com, 2026-10-27T22:00:00Z\)/) }])
+    const voided = calls.filter((c) => c.table === 'outreach_touches' && c.op === 'update' && (c.payload as { state?: string }).state === 'void')
+    expect(voided.map((c) => c.filters.find(([k]) => k === 'eq:id')?.[1])).toEqual(['q-cold'])
+    expect(recordedOutreachMail()).toHaveLength(2)
+  })
+
+  test('before any reply or letter: the cold first letter is the one first letter, and leaves', async () => {
+    const { db } = standardDb('test', { queued: [cold] })
+    const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.sent).toEqual(['q-cold'])
     expect(r.refused).toEqual([])
   })
 })

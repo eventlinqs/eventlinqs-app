@@ -6,6 +6,7 @@ import { can } from '@/lib/admin/rbac'
 import { recordAuditEvent } from '@/lib/admin/audit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/lib/email/send'
+import { holdWords, officialHoldUntil } from '@/lib/comms/law-55'
 import { renderFoundingInvitationEmail } from '@/lib/email/templates/founding-invitation'
 import { getSiteUrl } from '@/lib/site-url'
 import { createFoundingInvite, isFoundingCity } from '@/lib/founding/invites'
@@ -32,6 +33,10 @@ import { getCity } from '@/lib/cities/data'
 export async function inviteWaitlistEntry(signupId: string): Promise<{ ok?: true; error?: string }> {
   const session = await requireAdminSession()
   if (!can(session, 'admin.network.manage')) return { error: 'Not authorised.' }
+  // LAW 55 (Lawal, 28 November 2026, 22:32; src/lib/comms/law-55.ts): an invitation to a prospect is official mail, so it
+  // never goes on a Saturday or a Sunday. Asked before anything is read or minted.
+  const held = officialHoldUntil(new Date(), { repliesToInbound: false, importantReason: null })
+  if (held) return { error: `Nothing was sent: ${holdWords(held)}. The entry is unchanged; invite them from then.` }
 
   const admin = createAdminClient()
   // A READ THAT FAILED IS NOT AN ENTRY THAT IS ABSENT. This dropped `error` and

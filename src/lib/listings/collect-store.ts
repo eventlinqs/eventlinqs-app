@@ -311,6 +311,30 @@ export function collectionStore(db: SupabaseClient): CollectionStore {
       /* Before Lawal applies 20261115091001 the column is not there: the night still lands (as presented_by does above), and
          its publish then dates from its first sighting, as it always has. Any other refusal stops the land. */
       if (readError && !/last_read_at/.test(readError.message)) throw new Error(`a candidate's last read could not be written: ${readError.message}`)
+      /* A SILENT HOLD IS GIVEN ITS REASON (lessons register row 89; Lawal's 19:35 (4) and 19:42 (2) of 5 December 2026). A
+         night already waiting with no reason at all, read again with the reason the rule holds it for, carries that reason
+         from this read on: the upsert above keeps the first sighting (ignoreDuplicates), which left 143 waiting rows on
+         production with none. Only a waiting row a person would decide, of the same kind, whose reasons are empty is
+         touched, so no reason is ever taken away and no decision is changed. A refusal is logged and never stops the land. */
+      if ((data ?? []).length === 0 && row.decidedBy === 'person' && row.reasons.length > 0) {
+        const allowed = (reasons: readonly string[], confidence: string) =>
+          db
+            .from('listing_candidates')
+            .update({ reasons, confidence })
+            .eq('source_id', row.sourceId)
+            .eq('page_url', row.pageUrl)
+            .eq('starts_at', row.startsAt)
+            .eq('status', 'waiting')
+            .eq('decided_by', 'person')
+            .eq('kind', row.kind)
+            .eq('reasons', '{}')
+        let { error: holdError } = await allowed(row.reasons, row.confidence)
+        if (holdError && /listing_candidates_reasons_known/.test(holdError.message)) {
+          const fallback = landableAfterRefusal(row.reasons, row.confidence)
+          holdError = fallback.reasons.length > 0 ? (await allowed(fallback.reasons, fallback.confidence)).error : null
+        }
+        if (holdError) console.error(`[collection] a held night's reason could not be written (${row.title}, ${row.startsAt}): ${holdError.message}`)
+      }
       return (data ?? []).length > 0
     },
 

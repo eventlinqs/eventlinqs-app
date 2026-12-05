@@ -15157,6 +15157,39 @@ export type Database = {
           sends: number
         }[]
       }
+      outreach_play_ramp: {
+        Args: { p_play: string }
+        Returns: {
+          cap_today: number
+          last_safe: number
+          level: number
+          over_in_a_row: number
+          today_over: string
+        }[]
+      }
+      outreach_ramp_over: {
+        Args: { p_complained: number; p_hard: number; p_sends: number }
+        Returns: string
+      }
+      outreach_ramp_walk: {
+        Args: {
+          p_complained: number[]
+          p_days: string[]
+          p_hard: number[]
+          p_max: number
+          p_sends: number[]
+          p_start: number
+          p_step: number
+          p_today: string
+        }
+        Returns: {
+          cap_today: number
+          last_safe: number
+          level: number
+          over_in_a_row: number
+          today_over: string
+        }[]
+      }
       outreach_unsubscribe_by_token: {
         Args: { p_comment?: string; p_reason?: string; p_token: string }
         Returns: string

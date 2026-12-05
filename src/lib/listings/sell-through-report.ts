@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getSiteUrl } from '@/lib/site-url'
 import { resolveFrom, sendEmail } from '@/lib/email/send'
 import { isFeatureEnabled } from '@/lib/flags/broadcast'
+import { holdWords, officialHoldUntil } from '@/lib/comms/law-55'
 import { readVoicePolicy, voiceProblems } from '@/lib/outreach/voice-gate'
 import { readNightRows } from '@/lib/growth/organiser-report'
 import { nightFigures } from '@/lib/growth/organiser-report-math'
@@ -73,6 +74,10 @@ async function figuresOf(admin: Admin, event: EventFacts): Promise<ReportFigures
 }
 
 export async function sendSellThroughReports(now: Date = new Date()): Promise<string[]> {
+  // LAW 55 (Lawal, 28 November 2026, 22:32; src/lib/comms/law-55.ts): our report is official mail to an organiser, so at
+  // the weekend nothing is read or sent; each report owed stays owed and goes on Monday, inside REPORT_LATEST_DAYS.
+  const held = officialHoldUntil(now, { repliesToInbound: false, importantReason: null })
+  if (held) return [`not run: ${holdWords(held)}; every report owed stays owed`]
   if (!(await isFeatureEnabled('organiser_report_email'))) return ['not run: the organiser_report_email switch is off']
   const admin = createAdminClient()
   const owed = await admin
