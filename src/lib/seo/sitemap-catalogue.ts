@@ -200,13 +200,19 @@ export async function readOrganiserCatalogue(options: {
  * cannot drift from the resolver. A venue with no public events is also an empty
  * page, and the market-ready bar is explicit that a route resolving 200 to a
  * designed empty state is still not something to advertise.
+ *
+ * ONLY VENUES OF NIGHTS STILL LISTED (EL COMPLETION, 5 December 2026). When the event family moved to nights still
+ * listed (train AL, 20 November 2026) and the artist family with it, this family kept every public night whatever its
+ * dates, so a venue whose nights had all ended was named while no listed page linked to it: the security release's
+ * drives on TEST, run 47469963231, "/venues/[handle] is classed always (a page we want ranked), /venues/170-russell
+ * answers 200, and NOTHING on the crawled site links to it". The window is the same isStillListed every family uses.
  */
-export async function readVenueCatalogue(given?: AdminClient): Promise<CatalogueRead> {
+export async function readVenueCatalogue(given?: AdminClient, now: Date = new Date()): Promise<CatalogueRead> {
   try {
     const admin = given ?? createAdminClient()
-    const data = await readEveryRow<{ venue_name: string | null; updated_at: string | null }>('the sitemap venue pages', (from, to) => admin
+    const data = await readEveryRow<{ venue_name: string | null; updated_at: string | null; start_date: string; end_date: string | null; timezone: string | null }>('the sitemap venue pages', (from, to) => admin
       .from('events')
-      .select('venue_name, updated_at')
+      .select('venue_name, updated_at, start_date, end_date, timezone')
       .match(PUBLIC_EVENT_MATCH)
       // A test account's night is never in the sitemap (the PM's 13:22 of 21 November 2026).
       .eq('is_test', false)
@@ -216,6 +222,9 @@ export async function readVenueCatalogue(given?: AdminClient): Promise<Catalogue
     /** handle -> most recent updated_at among the events at that venue. */
     const handles = new Map<string, string | null>()
     for (const row of data) {
+      // The event family's own call (readEventCatalogue above), so a row the window keeps there it keeps here: start_date
+      // is NOT NULL (baseline schema), and one that will not parse stays listed by listingUntil's rule.
+      if (!isStillListed(row, now)) continue
       const name = typeof row.venue_name === 'string' ? row.venue_name.trim() : ''
       if (!name) continue
       const handle = venueSlugify(name)

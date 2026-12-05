@@ -56,6 +56,34 @@ describe('the one venue section', () => {
     const { container } = render(<EventVenueSection event={{ ...FED, venue_name: null, venue_address: null, venue_latitude: null, venue_longitude: null }} heading={<h2>x</h2>} />)
     expect(container.innerHTML).toBe('')
   })
+
+  /*
+   * THE VENUE'S NAME IS ITS WAY IN (EL COMPLETION, 5 December 2026). The drives' internal-reachability, on main and on
+   * the security release alike: "/venues/[handle] is classed always (a page we want ranked) ... and NOTHING on the
+   * crawled site links to it". TEST's listed nights are free walk-ins, and the walk-in page names its venue only here,
+   * as text; only the ticketed page's Where block linked it. So the name links to /venues/<handle> wherever this section
+   * prints it, and the words a visitor reads do not change.
+   */
+  it('links the venue it names to its venue page, on the phone card and the lg card, the words unchanged', () => {
+    const { container } = render(<EventVenueSection event={FED} heading={<h2>x</h2>} />)
+    const venue = Array.from(container.querySelectorAll('a[href="/venues/fed-square"]'))
+    expect(venue.map((a) => a.textContent)).toEqual(['Fed Square', 'Fed Square'])
+    expect(container.textContent).toContain('Fed Square, Corner of Swanston and Flinders Streets')
+    expect(container.textContent).toContain('Fed Square, Melbourne')
+  })
+
+  it("keeps the organiser's own getting-there words as written, and links the name on the lg card", () => {
+    const { container } = render(<EventVenueSection event={FED} heading={<h2>x</h2>} gettingThere="Fed Square is easily accessible by train." />)
+    expect(container.querySelectorAll('a[href="/venues/fed-square"]').length).toBe(1)
+    expect(container.textContent).toContain('Fed Square is easily accessible by train.')
+  })
+
+  it('adds no venue link where the page states the venue above, or where the name mints no handle', () => {
+    expect(render(<EventVenueSection event={FED} heading={<h2>x</h2>} addressStatedAbove />).container.querySelector('a[href^="/venues/"]')).toBeNull()
+    const { container } = render(<EventVenueSection event={{ ...FED, venue_name: '东方' }} heading={<h2>x</h2>} />)
+    expect(container.querySelector('a[href^="/venues/"]')).toBeNull()
+    expect(container.textContent).toContain('东方, Melbourne')
+  })
 })
 
 describe('every event page draws the shared sections through the spine, in its one order', () => {
