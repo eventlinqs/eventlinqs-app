@@ -49,36 +49,97 @@ export function standingVersionOf(approvals: readonly { key: string; version: nu
   return on.length === 0 ? null : Math.max(...on)
 }
 
-/** The standing play as it stands, read only (the 08:00 report reads this). Null when no play of its name exists. */
-export async function readStandingPlay(db: Admin): Promise<StandingPlay | null> {
-  const found = await db.from('outreach_plays').select('id, state, paused_reason').eq('name', STANDING_PLAY_NAME).order('created_at', { ascending: false }).limit(1)
+/**
+ * THE RESPONSIBILITY OUTLIVES ANY ONE PLAY (Lawal, 5 December 2026, 22:36, through the PM's 22:44 (1): "the standing play
+ * must never be the one thing that, if lost, stops acquisition"). Every play whose name begins with STANDING_PREFIX is a
+ * standing play (the one index on such names, migration 20261205200002, holds one play per name). The CURRENT one is the
+ * one on the highest acq_first version; when Lawal's standing approval holds a newer version on, the engine makes the
+ * play for it (named with its version) and only then ends the older one, with ENGINE_REPLACED as its reason, so a refused
+ * insert leaves the older play running and never nothing. A person's pause or end stands (revoked authority prevents
+ * execution); a play the engine ended for its replacement is never read as a person's stop.
+ */
+export const STANDING_PREFIX = 'ACQ-FIRST: standing acquisition'
+export const ENGINE_REPLACED = 'Replaced by the engine'
+
+type StandingRow = { readonly id: string; readonly name: string; readonly state: string; readonly paused_reason: string | null; readonly version: number }
+
+const personStopped = (p: StandingRow) => p.state === 'paused' || (p.state === 'ended' && !(p.paused_reason ?? '').startsWith(ENGINE_REPLACED))
+
+/** Every standing play with its acq_first version, the current (highest version) first. */
+async function readStandingPlays(db: Admin): Promise<StandingRow[]> {
+  const found = await db.from('outreach_plays').select('id, name, state, paused_reason, step1_template_id').ilike('name', `${STANDING_PREFIX}%`).limit(50)
   if (found.error) throw new Error(`the standing play: ${found.error.message}`)
-  const p = ((found.data ?? []) as { id: string; state: string; paused_reason: string | null }[])[0]
-  if (!p) return null
+  const plays = (found.data ?? []) as { id: string; name: string; state: string; paused_reason: string | null; step1_template_id: string }[]
+  if (plays.length === 0) return []
+  const templates = await db.from('outreach_templates').select('id, version').in('id', [...new Set(plays.map((p) => p.step1_template_id))])
+  if (templates.error) throw new Error(`the standing play's letter: ${templates.error.message}`)
+  const versionOf = new Map(((templates.data ?? []) as { id: string; version: number }[]).map((t) => [t.id, t.version]))
+  const rank = (p: StandingRow) => (p.state === 'approved' ? 2 : personStopped(p) ? 1 : 0)
+  return plays
+    .map((p) => ({ id: p.id, name: p.name, state: p.state, paused_reason: p.paused_reason, version: versionOf.get(p.step1_template_id) ?? 0 }))
+    .sort((a, b) => b.version - a.version || rank(b) - rank(a))
+}
+
+function stateOf(p: StandingRow): StandingPlay {
   if (p.state === 'approved') return { state: 'running', playId: p.id }
-  if (p.state === 'paused' || p.state === 'ended') return { state: 'stopped', playId: p.id, how: p.state, reason: p.paused_reason }
-  return { state: 'not made', why: `a play of its name stands in state ${p.state}` }
+  if (personStopped(p)) return { state: 'stopped', playId: p.id, how: p.state as 'paused' | 'ended', reason: p.paused_reason }
+  return { state: 'not made', why: `the play on acq_first version ${p.version} stands in state ${p.state}` }
+}
+
+/** The standing play as it stands, read only (the 08:00 report reads this). Null when no standing play exists. */
+export async function readStandingPlay(db: Admin): Promise<StandingPlay | null> {
+  const current = (await readStandingPlays(db))[0]
+  return current ? stateOf(current) : null
+}
+
+/** Ends every running standing play but the one kept, with the engine's own reason; returns the ids it ended. */
+async function endTheOthers(db: Admin, plays: readonly StandingRow[], keep: { id: string; version: number }): Promise<string[]> {
+  const ended: string[] = []
+  for (const p of plays) {
+    if (p.id === keep.id || p.state !== 'approved') continue
+    const done = await db
+      .from('outreach_plays')
+      .update({ state: 'ended', paused_reason: `${ENGINE_REPLACED}: the standing play on acq_first version ${keep.version} took its place` })
+      .eq('id', p.id)
+      .eq('state', 'approved')
+      .select('id')
+    if (done.error) throw new Error(`the older standing play could not be ended: ${done.error.message}`)
+    if ((done.data ?? []).length > 0) ended.push(p.id)
+  }
+  return ended
 }
 
 /**
- * Makes sure the standing play exists (each outreach run, before the plays are planned). Writes only when no play of its
- * name exists; a stopped one stays stopped. Every refusal is a reason the run and the 08:00 report carry, never a throw
- * that would stop the run's other steps.
+ * Makes sure the standing play exists on the newest acq_first version Lawal's standing approval holds on (each outreach
+ * run, before the plays are planned). Writes only when there is no standing play, or the current one is older than that
+ * version: the newer play first, then the older ended by the engine. A person's stop stays stopped. Every refusal is a
+ * reason the run and the 08:00 report carry, never a throw that would stop the run's other steps.
  */
-export async function ensureStandingPlay(db: Admin, deps: { founderId: string | null; founderWhy?: string }): Promise<StandingPlay> {
-  const now = await readStandingPlay(db)
-  if (now) return now
-  if (!deps.founderId) return { state: 'not made', why: `no founder account to carry Lawal's approval: ${deps.founderWhy ?? 'not read'}` }
-  const version = standingVersionOf(standingApprovals())
+export async function ensureStandingPlay(
+  db: Admin,
+  deps: { founderId: string | null; founderWhy?: string; approvals?: readonly { key: string; version: number; on: boolean }[] },
+): Promise<StandingPlay> {
+  const plays = await readStandingPlays(db)
+  const current = plays[0]
+  const version = standingVersionOf(deps.approvals ?? standingApprovals())
+  if (current && personStopped(current)) return stateOf(current)
+  if (current && current.state === 'approved' && (version === null || current.version >= version)) {
+    await endTheOthers(db, plays, current)
+    return { state: 'running', playId: current.id }
+  }
+  const older = current && current.state === 'approved' ? ` (the play on acq_first version ${current.version} keeps running)` : ''
+  if (!deps.founderId) return { state: 'not made', why: `no founder account to carry Lawal's approval: ${deps.founderWhy ?? 'not read'}${older}` }
   if (version === null) return { state: 'not made', why: "Lawal's standing approval holds no version of acq_first on" }
   const template = await db.from('outreach_templates').select('id').eq('key', 'acq_first').eq('version', version).eq('purpose', 'cadence').eq('step', 1).eq('channel', 'email').limit(2)
-  if (template.error) return { state: 'not made', why: `the acq_first template could not be read: ${template.error.message}` }
+  if (template.error) return { state: 'not made', why: `the acq_first template could not be read: ${template.error.message}${older}` }
   const rows = (template.data ?? []) as { id: string }[]
-  if (rows.length !== 1) return { state: 'not made', why: `acq_first version ${version} is stored ${rows.length} times, not once` }
+  if (rows.length !== 1) return { state: 'not made', why: `acq_first version ${version} is stored ${rows.length} times, not once${older}` }
+  // The first standing play keeps the name it was made with on 5 December 2026; each replacement carries its version.
+  const name = plays.length === 0 ? STANDING_PLAY_NAME : `${STANDING_PLAY_NAME}, acq_first v${version}`
   const made = await db
     .from('outreach_plays')
     .insert({
-      name: STANDING_PLAY_NAME,
+      name,
       cohort_rule: { general: true },
       step1_template_id: rows[0].id,
       cap_start: STANDING_RAMP.start,
@@ -92,9 +153,15 @@ export async function ensureStandingPlay(db: Admin, deps: { founderId: string | 
     .select('id')
     .single()
   if (made.error) {
-    // Two runs at once: the one index on the name (migration 20261205200002) lets one in; the other reads it back.
-    const again = await readStandingPlay(db)
-    return again ?? { state: 'not made', why: `the standing play could not be written: ${made.error.message}` }
+    // Two runs at once: the one index on the name (migration 20261205200002) lets one in; the other reads it back. Any
+    // other refusal is said as itself, with the older play's state, never read as the newer play running.
+    const again = (await readStandingPlays(db))[0]
+    if (again && again.version === version && again.state === 'approved') return { state: 'running', playId: again.id }
+    return { state: 'not made', why: `the standing play on acq_first version ${version} could not be written: ${made.error.message}${older}` }
   }
-  return { state: 'made', playId: (made.data as { id: string }).id }
+  const playId = (made.data as { id: string }).id
+  // Only now, with the newer play in place, the older one ends: a run that stops here leaves two running for a quarter
+  // hour, and the next run ends the older (the one letter per organisation and domain still holds between them).
+  await endTheOthers(db, plays, { id: playId, version })
+  return { state: 'made', playId }
 }
