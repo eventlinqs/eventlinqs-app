@@ -10353,6 +10353,30 @@ export type Database = {
           },
         ]
       }
+      resend_webhook_registrations: {
+        Row: {
+          endpoint: string
+          id: boolean
+          registered_at: string
+          signing_secret: string
+          webhook_id: string
+        }
+        Insert: {
+          endpoint: string
+          id?: boolean
+          registered_at?: string
+          signing_secret: string
+          webhook_id: string
+        }
+        Update: {
+          endpoint?: string
+          id?: boolean
+          registered_at?: string
+          signing_secret?: string
+          webhook_id?: string
+        }
+        Relationships: []
+      }
       reservations: {
         Row: {
           converted_at: string | null

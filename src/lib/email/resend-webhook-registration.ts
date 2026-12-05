@@ -1,7 +1,7 @@
 /**
  * RESEND'S DELIVERY WEBHOOK, REGISTERED BY PRODUCTION ITSELF (WINDOW 5A, 30 November 2026; the readiness gate, area 15).
  *
- * Why: on 30 November 2026 at 23:45:07 production's /api/webhooks/resend answered 503 "not configured".
+ * Why: on 30 November 2026 at 23:45:07 AEDT production's /api/webhooks/resend answered 503 "not configured".
  * RESEND_WEBHOOK_SECRET had never been set, the webhook had never been registered in Resend, and email_delivery_events
  * held 0 rows ever, so no bounce and no complaint had ever reached suppression. The step was withdrawn from Lawal's list
  * on 18 November 2026 as "registered by the app on production with its own key" and was never built. This is that.
@@ -15,7 +15,7 @@
  *   - none: one is made for every event the route records (RECORDED_EVENTS), and its signing secret stored;
  *   - several: refused, nothing stored, for a person to read in Resend.
  * Production holds no Vercel token, so the secret cannot become an environment variable from here; it is kept in
- * resend_webhook_registrations, granted to service_role only (migration 20261201000001), and is never returned, logged
+ * resend_webhook_registrations, granted to service_role only (migration 20261205140001), and is never returned, logged
  * or printed. The route verifies with RESEND_WEBHOOK_SECRET when it is set and with the stored secret otherwise.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'

@@ -1,0 +1,14 @@
+-- ============================================================
+-- 20261205140001_resend_webhook_registration_ROLLBACK.sql
+-- ============================================================
+-- Reverse of supabase/migrations/20261205140001_resend_webhook_registration.sql. Run ONLY if the forward
+-- apply fails or must be backed out. Not a migration.
+--
+-- Before applying: revert the commit that reads the table (the heartbeat's
+-- registration and the webhook route's fallback), so nothing reads it while it
+-- goes. The one row holds the webhook's signing secret: with the table gone the
+-- route answers 503 "not configured" again until RESEND_WEBHOOK_SECRET is set,
+-- and the webhook stays registered in Resend (its id is in the row: copy the row
+-- to migration_backups first, so the record is kept).
+-- ============================================================
+drop table if exists public.resend_webhook_registrations;

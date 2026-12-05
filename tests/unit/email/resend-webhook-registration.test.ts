@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,8 +18,10 @@ import { RECORDED_EVENTS } from '@/lib/email/delivery-events'
  * a service role only table and never returned, logged or printed. No network and no database here: both are fakes.
  */
 const ENDPOINT = 'https://www.example.test/api/webhooks/resend'
-const KEY = 're_test_key_never_printed'
-const SECRET = 'whsec_c2VjcmV0LXNlY3JldC1zZWNyZXQ='
+// Made at run time, as tests/unit/email/resend-webhook-route.test.ts makes its secret: a literal of a key's shape is
+// what scripts/guards/no-plaintext-credential.mjs refuses, test or not.
+const KEY = `re_${randomBytes(12).toString('hex')}`
+const SECRET = `whsec_${randomBytes(24).toString('base64')}`
 
 type Call = { url: string; method: string; body: string | null; auth: string | null }
 
