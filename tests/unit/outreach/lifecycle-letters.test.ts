@@ -115,9 +115,16 @@ describe("law 49's two letters, filled with a real night", () => {
     for (const approvalLink of [null, undefined, ' ']) {
       expect(renderTemplate(LIFECYCLE_PERM, lifecycleFields({ ...TOTS, approvalLink }), UNSUB).heldBecause.join(' ')).toContain('[approval link]')
     }
+    // A night with no city (row 90, Lawal's 23:55 of 5 December 2026: city is optional, the event a letter names is
+    // essential): the permission request names its city only as "upcoming [city] events", so it goes without those words;
+    // the acquisition letter names it where no optional words carry it ("the what's on guide for [city]:"), so it holds
+    // on [city], fail closed (src/lib/outreach/letter-fields.ts).
     const noCity = lifecycleFields({ ...TOTS, night: { ...TOTS.night, citySlug: null } })
     expect(renderTemplate(LIFECYCLE_ACQ, noCity, UNSUB).heldBecause.join(' ')).toContain('[city]')
-    expect(renderTemplate(LIFECYCLE_PERM, noCity, UNSUB).heldBecause.join(' ')).toContain('[city]')
+    const perm = renderTemplate(LIFECYCLE_PERM, noCity, UNSUB)
+    expect(perm.heldBecause.join(' ')).not.toContain('[city]')
+    expect(perm.body).toContain("We're featuring upcoming events on EventLinqs and have included Gallery Tots on")
+    expect(perm.body).not.toMatch(/\[city\]/i)
   })
 
   it('the seller is named by its own name, their own site as their website, anything else not at all', () => {
