@@ -1,5 +1,6 @@
 import { midnightIn } from '@/lib/dates/zone-midnight'
-import { dayRowOf, listEmoji, type CampaignNight, type Slide } from './campaign'
+import { IG_PAGE } from '@/lib/creative/intake'
+import { dayRowOf, listEmoji, postTitle, type CampaignNight, type Slide } from './campaign'
 import { captionDay, iconRow, placeOfNight, relationshipOf, type CarouselNight, type CityPhoto } from './city-carousel'
 
 /**
@@ -64,7 +65,8 @@ export function cityStoryDesign(input: {
   const seen = new Set<string>()
   const picks = input.nights
     .filter((n) => n.citySlug === input.city.slug)
-    .map((n) => ({ ...n, free: n.cta.state === 'free_open' || n.cta.state === 'free_registration', categoryName: n.categoryName ?? null, relationship: relationshipOf(n) }))
+    // The title as every post prints it (campaign.ts postTitle), the source's own kept beside it (carouselNightOf's rule).
+    .map((n) => ({ ...n, sourceTitle: n.sourceTitle ?? n.title, title: postTitle(n.title, n.venueName), free: n.cta.state === 'free_open' || n.cta.state === 'free_registration', categoryName: n.categoryName ?? null, relationship: relationshipOf(n) }))
     .filter((n) => {
       const at = Date.parse(n.startDate)
       return Number.isFinite(at) && at >= band + 2 * H && at < end
@@ -92,7 +94,8 @@ export function cityStoryDesign(input: {
     credit: input.cityPhoto.credit,
     lead: picks.map((n) => dayRowOf(n)),
   }
-  const link = `${input.origin.replace(/\/+$/, '')}/city/${input.city.slug}`
+  // The post's own page, as the week's carousel's (city-carousel.ts): exactly the nights it shows, still ahead and public.
+  const link = `${input.origin.replace(/\/+$/, '')}${IG_PAGE}`
   const lines = picks.map((n) => {
     const place = placeOfNight(n)
     return `${captionDay(n)}: ${n.title}${place ? `, ${place}` : ''}`

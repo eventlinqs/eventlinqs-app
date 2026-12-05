@@ -40,6 +40,7 @@ import { slidesMisfit } from './destination-check'
 import { blotatoMediaType, type BlotatoPostReader } from './blotato-publisher'
 import { creativeRefusals, hostOf, lockRefusal, nightWords, planApprovedSet, planCampaign, venueOf, pieceRefusal, spotlightsFromDay, weekStartOf, whenOf, OLDER_LOOK_IN_PLAN, type Audience, type CampaignCity, type CampaignNight, type NightPick, type Objective, type PiecePlan, type Slide } from './campaign'
 import { APPROVED_SETS, approvedSetFileUrl, approvedSetNamed, approvedSetOfSlides } from './approved-sets'
+import { policyDrawnFiles } from './carousel-make'
 import { intakeFaults, intakeOfRow, intakeRow, planIntakePiece, slidesOf as slidesOfIntake, stateAfter, type GateStage, type IntakeInput, type IntakeRead, type IntakeRecord, type IntakeState, type Network, type RegisterAsset } from '@/lib/creative/intake'
 
 /**
@@ -2210,7 +2211,7 @@ export async function standingPolicyDryRun(db: Db, input: { readonly now: Date; 
     try {
       // The policy's own bar (the PM's 03:42 of 20 November 2026, item 4) before the checks a person's press runs.
       const rev = await newestRevision(db, p.id)
-      const own = rev ? policyRefusals(rev, await drawnAtOf(db, p.id, rev)) : ['The piece has no version to approve.']
+      const own = rev ? policyRefusals(rev, await drawnAtOf(db, p.id, rev), await policyFilesOf(db, p.id)) : ['The piece has no version to approve.']
       const reasons = [...own, ...(await pieceDependencies(db, p.id, input.now, { siteOrigin: input.siteOrigin }))]
       rows.push({ id: p.id, label: p.label, eligible: reasons.length === 0, reasons })
     } catch (fault) {
@@ -2233,15 +2234,17 @@ export const POLICY_READ_FILES: ReadonlySet<string> = new Set(['amcf-feed-ig45-c
  * drawn before PIECE_RULES_SINCE, the older look, the language, the caption marks, a stand-in, a street address, a
  * caption credit) and whose drawn image prints no photo credit: a photographed slide carrying a credit is drawn with it
  * under the photograph (src/lib/broadcast/campaign-slides.tsx), and an approved file prints whatever its pixels hold, so
- * only a file in POLICY_READ_FILES passes. Anything else waits for a person's press, its reasons said. Pure.
+ * only a file in POLICY_READ_FILES passes, or (Lawal's 'EL social policy: b' of 5 December 2026) a file this server drew
+ * on our own design or the city's licensed photograph, as its own intake record says (drawnFiles: carousel-make.ts
+ * policyDrawnFiles). Anything else waits for a person's press, its reasons said. Pure.
  */
-export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versions'>, drawnAt: string): string[] {
+export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versions'>, drawnAt: string, drawnFiles: ReadonlySet<string> = new Set()): string[] {
   const captions = [rev.caption, ...Object.values(rev.versions ?? {}).map((v) => (v as { caption?: string } | null)?.caption ?? '')].filter((c) => c.trim())
   const out = pieceCorrections({ slides: rev.slides, caption: rev.caption, captions, madeAt: drawnAt }).map((c) => `The code in force would draw it again: ${c}`)
   rev.slides.forEach((s, i) => {
     if (s.t === 'file') {
       const name = s.url.slice(s.url.lastIndexOf('/') + 1)
-      if (!POLICY_READ_FILES.has(name)) out.push(`Slide ${i + 1} is the approved file ${name}, not yet looked at and passed as printing no photo credit.`)
+      if (!POLICY_READ_FILES.has(name) && !drawnFiles.has(s.url)) out.push(`Slide ${i + 1} is the approved file ${name}, not yet looked at and passed as printing no photo credit.`)
       return
     }
     const photo = 'photo' in s ? (s as { photo?: string | null }).photo : null
@@ -2249,6 +2252,16 @@ export function policyRefusals(rev: Pick<Revision, 'slides' | 'caption' | 'versi
     if (photo && typeof credit === 'string' && credit.trim()) out.push(`Slide ${i + 1} prints the photo credit '${credit.trim()}' under its photograph.`)
   })
   return out
+}
+
+/**
+ * The files of a piece the policy passes on their own record (carousel-make.ts policyDrawnFiles): read from the piece's
+ * creative intake record; a piece with none passes none. A failed read throws, so the piece is held with the reason.
+ */
+async function policyFilesOf(db: Db, pieceId: string): Promise<ReadonlySet<string>> {
+  const { data, error } = await db.from('creative_intake').select('*').eq('piece_id', pieceId).maybeSingle()
+  if (error) throw new Error(`its intake record could not be read: ${error.message}`)
+  return policyDrawnFiles(data ? intakeOfRow(data as Record<string, unknown>) : null)
 }
 
 export async function approveUnderStandingPolicy(
@@ -2263,7 +2276,7 @@ export async function approveUnderStandingPolicy(
     // The policy's own bar first (the PM's 03:42 item 4), then the same checked approval a person's press gives.
     const rev = await newestRevision(db, pieceId)
     if (!rev) return { state: 'refused', reason: 'The piece has no version to approve.' }
-    const own = policyRefusals(rev, await drawnAtOf(db, pieceId, rev))
+    const own = policyRefusals(rev, await drawnAtOf(db, pieceId, rev), await policyFilesOf(db, pieceId))
     if (own.length > 0) return { state: 'refused', reason: `Outside the standing policy until a person reads it: ${own.join(' ')}` }
     return approvePieceChecked(db, { pieceId, by: input.by, now: input.now, siteOrigin: input.siteOrigin })
   })

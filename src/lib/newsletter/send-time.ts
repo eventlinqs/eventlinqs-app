@@ -44,3 +44,18 @@ export function sendMoment(now: Date, zone: string = SEND_ZONE): SendMoment {
   }
   return { edition, day, hour }
 }
+
+/**
+ * THE EARLIEST period_start STILL THIS WEEK'S, for the digest's idempotence lookup: the platform's own day six days
+ * before now. Each edition goes once a week on its own day, so last week's edition day is always before it and this
+ * week's (and a run resumed this morning) always on or after it.
+ *
+ * In the platform's zone, never UTC's (master order item 8, 5 December 2026): the route counted UTC days, and at 07:00
+ * in Melbourne the UTC day is still the day before, so six UTC days back was last week's edition day. Production read
+ * last week's completed row as this week's and sent nothing: Melbourne's THE WEEK of 2 December, and THE WEEKEND of
+ * 4 December in both cities with a subscriber. The same mistake resolveDigestPeriod had (21 November 2026). Pure.
+ */
+export function earliestPeriodStillThisWeek(now: Date, zone: string = SEND_ZONE): string {
+  const sixDaysBefore = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(sixDaysBefore)
+}

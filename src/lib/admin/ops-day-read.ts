@@ -398,7 +398,7 @@ export async function readJobsOfDay(db: Db, day: string, now: Date): Promise<Job
 /** Every scheduled job judged between two instants (the end no later than now): due runs against recorded runs. */
 export async function readJobsBetween(db: Db, start: Date, end: Date): Promise<JobOfDay[]> {
   const [summary, ledgerSince] = await Promise.all([readRunSummary(db, start.toISOString(), end.toISOString()), readLedgerSince(db)])
-  const ORDER: readonly JobVerdict[] = ['Failed', 'Partially completed', 'Unverified', 'Passed', 'Not yet due']
+  const ORDER: readonly JobVerdict[] = ['FAIL', 'PARTIAL', 'UNVERIFIED', 'BLOCKED_EXTERNAL', 'BLOCKED_AUTHORITY', 'NO_ELIGIBLE_INPUT', 'PASS', 'NOT_DUE']
   return SCHEDULED_JOBS.map(({ job, schedule }) => {
     const s = summary.get(job)
     const due = end > start ? dueBetween(parseCron(schedule), start, end) : 0

@@ -1,0 +1,116 @@
+name: heavy run
+
+# Lawal's order of 5 December 2026, 11:53 Melbourne: "run every heavy job on GitHub now, fastest route, no rationing.
+# GitHub's US$60 budget is the only stop". A push to a heavy/el-* branch carries a window's exact working tree as a
+# verification commit (never a pull request, never main) and runs here, in parallel, what the laptop's test lock
+# queued: lint, the copy gate, the critical path guard, the exemption clock, typecheck and the build with every guard
+# (prebuild) in one job; the whole suite through the one verification runner (scripts/verify/verified-run.mjs, Lawal's
+# 10:57 sections 3 to 5), whose evidence names the exact tree, in the other. The test count canary stays with the push
+# gate: it declares no counts (steps-declare-work), and the runner already fails a file that does not load and zero tests. A refusal
+# by GitHub is recorded in C:\dev\START-16OCT\CI-SPEND-DEC.md by the window that pushed. Vercel builds no heavy/*
+# branch (vercel.json git.deploymentEnabled, minimatch, https://vercel.com/docs/project-configuration/git-configuration).
+# The mandatory files ride the commit message's MANDATORY: line, so the tree stays exactly the window's own.
+on:
+  push:
+    branches: ['heavy/el-*']
+
+concurrency:
+  group: heavy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: heavy · lint, typecheck, build with every guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.CI_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.CI_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.CI_STRIPE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.CI_GOOGLE_MAPS_API_KEY }}
+      NEXT_PUBLIC_SITE_URL: https://www.eventlinqs.com.au
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: prj_YIHLHcjuQfg4RmtNt7JekkcTVznJ
+      VERCEL_ORG_ID: team_yPo8T18zSl5VczJfWIIrNqly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Copy laws + AI-tell lexicon
+        run: node scripts/copy-tell-gate.mjs
+
+      - name: Critical-path guard
+        run: node scripts/ci/critical-path-guard.mjs
+
+      - name: Lighthouse exemption expiry
+        run: node scripts/ci/lighthouse-exemption-expiry.mjs
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build (prebuild runs every registered guard)
+        run: npm run build
+
+  suite:
+    name: heavy · the whole suite, judged by the verification runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      NEXT_PUBLIC_SITE_URL: https://www.eventlinqs.com.au
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Fixture
+        run: npm run pretest
+
+      - name: The mandatory files, from the commit message
+        id: mandatory
+        run: |
+          list="$(git log -1 --format=%B | sed -n 's/^MANDATORY: //p' | head -n 1)"
+          echo "list=${list}" >> "$GITHUB_OUTPUT"
+
+      - name: The whole suite, judged
+        env:
+          MANDATORY: ${{ steps.mandatory.outputs.list }}
+        run: node scripts/verify/verified-run.mjs --suite --label heavy-suite --evidence "${RUNNER_TEMP}/heavy-evidence" --timeout 1500 --heap 4096 --min-free-mb 0 --mandatory "${MANDATORY}"
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: heavy-evidence
+          path: ${{ runner.temp }}/heavy-evidence/*.json
+          if-no-files-found: error
+          retention-days: 30
+

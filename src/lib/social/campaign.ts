@@ -880,6 +880,11 @@ export function postTitle(title: string, venue: string | null): string {
   }
   const parts = t.split(/\s+[-\u2013\u2014]\s+/)
   if (parts.length >= 2) t = `${parts[0].trim()}: ${parts[1].trim()}`
+  // A join typed with its hyphen against the word before it ('MWIJF- Annwen Roberts Quintet', 'Jones- JL Room': production's
+  // titles of December 2026) is the same join as a spaced one, so it takes the same colon: the organiser's own title is
+  // corrected before the English check reads it (law 22 as amended 18 November 2026; Lawal's 'EL social policy: b' of
+  // 5 December 2026), never held for the organiser's punctuation. The match is piece-quality.ts LANGUAGE's own.
+  t = t.replace(/\b([A-Za-z0-9]+)- (?=[A-Z])/g, (_m: string, w: string) => `${w}: `)
   // A plural's possessive takes its apostrophe on every surface ('Mens T20I' reads "Men's T20I"), as cardTitle writes a row.
   t = t.replace(/\b(Men|Women|Children)s\b/g, (_m: string, who: string) => `${who}'s`)
   // Capitals take title case (the PM's 03:10 of 18 November 2026, class 3): a word of six or more capitals is a word set in
