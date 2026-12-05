@@ -61,13 +61,13 @@ function DateBar({ day, view, tab, today }: { day: string; view: 'day' | 'week' 
   return (
     <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <nav aria-label="Move through the calendar" className="flex flex-wrap items-center gap-2">
-        <Link href={calendarHref({ day: back, view, tab })} className={PILL_OFF} data-press="back">
+        <Link prefetch={false} href={calendarHref({ day: back, view, tab })} className={PILL_OFF} data-press="back">
           <span aria-hidden>‹</span>&nbsp;Previous {step}
         </Link>
-        <Link href={calendarHref({ day: today, view, tab })} className={day === today ? PILL_ON : PILL_OFF} aria-current={day === today ? 'date' : undefined} data-press="today">
+        <Link prefetch={false} href={calendarHref({ day: today, view, tab })} className={day === today ? PILL_ON : PILL_OFF} aria-current={day === today ? 'date' : undefined} data-press="today">
           Today
         </Link>
-        <Link href={calendarHref({ day: fwd, view, tab })} className={PILL_OFF} data-press="forward">
+        <Link prefetch={false} href={calendarHref({ day: fwd, view, tab })} className={PILL_OFF} data-press="forward">
           Next {step}&nbsp;<span aria-hidden>›</span>
         </Link>
         <form action="/admin/calendar" method="get" className="flex items-center gap-2">
@@ -84,7 +84,7 @@ function DateBar({ day, view, tab, today }: { day: string; view: 'day' | 'week' 
       </nav>
       <nav aria-label="Calendar view" className="flex items-center gap-2">
         {(['day', 'week', 'month'] as const).map((v) => (
-          <Link key={v} href={calendarHref({ day, view: v, tab })} className={v === view ? PILL_ON : PILL_OFF} aria-current={v === view ? 'page' : undefined}>
+          <Link prefetch={false} key={v} href={calendarHref({ day, view: v, tab })} className={v === view ? PILL_ON : PILL_OFF} aria-current={v === view ? 'page' : undefined}>
             {v === 'day' ? 'Day' : v === 'week' ? 'Week' : 'Month'}
           </Link>
         ))}
@@ -133,7 +133,7 @@ function RowList({ rows, day }: { rows: readonly DayRow[]; day: string }) {
         return (
           <li key={r.key} data-row={r.key}>
             {r.href ? (
-              <Link href={r.href} className="block min-h-[44px] px-4 py-3 transition hover:bg-[var(--admin-tint-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-accent)]">
+              <Link prefetch={false} href={r.href} className="block min-h-[44px] px-4 py-3 transition hover:bg-[var(--admin-tint-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-accent)]">
                 {body}
               </Link>
             ) : (
@@ -153,7 +153,7 @@ function Pager({ day, tab, src, q, page, total }: { day: string; tab: DayTab; sr
   return (
     <nav aria-label={`Pages, ${page} of ${pages}`} className="mt-4 flex items-center justify-between gap-3 text-sm">
       {page > 1 ? (
-        <Link href={href(page - 1)} className={PILL_OFF} rel="prev">
+        <Link prefetch={false} href={href(page - 1)} className={PILL_OFF} rel="prev">
           ‹ Previous
         </Link>
       ) : (
@@ -163,7 +163,7 @@ function Pager({ day, tab, src, q, page, total }: { day: string; tab: DayTab; sr
         Page {page} of {pages}
       </span>
       {page < pages ? (
-        <Link href={href(page + 1)} className={PILL_OFF} rel="next">
+        <Link prefetch={false} href={href(page + 1)} className={PILL_OFF} rel="next">
           Next ›
         </Link>
       ) : (
@@ -201,14 +201,14 @@ async function Overview({ day, today, allowed }: { day: string; today: string; a
     <div className="space-y-6">
       {day === today ? (
         <p className={`rounded-xl border ${LINE} bg-[var(--admin-paper)] p-4 text-sm text-[var(--admin-soft)]`}>
-          What waits for a person right now is on <Link href="/admin/today" className="font-semibold text-[var(--admin-ink)] underline underline-offset-2">Today</Link>; this page is what the day held.
+          What waits for a person right now is on <Link prefetch={false} href="/admin/today" className="font-semibold text-[var(--admin-ink)] underline underline-offset-2">Today</Link>; this page is what the day held.
         </p>
       ) : null}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {OVERVIEW_CARDS.filter((c) => allowed.has(c.tab)).map((c) => {
           const n = Number(counts?.[c.key] ?? 0)
           return (
-            <Link key={c.key} href={`${calendarHref({ day, tab: c.tab })}${c.src ? `&src=${c.src}` : ''}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]" data-card={c.key}>
+            <Link prefetch={false} key={c.key} href={`${calendarHref({ day, tab: c.tab })}${c.src ? `&src=${c.src}` : ''}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]" data-card={c.key}>
               <StatCard label={c.label} value={<span className={c.fault && n > 0 ? 'text-rose-700' : undefined}>{n}</span>} />
             </Link>
           )
@@ -235,7 +235,7 @@ async function TabBody({ day, tab, src, q, page, now }: { day: string; tab: DayT
       <p className="text-sm text-[var(--admin-soft)]">This tab holds {meta?.holds}.</p>
       <nav aria-label={`${meta?.label} records`} className="flex flex-wrap gap-2">
         {chips.map((c) => (
-          <Link key={c.key} href={`${calendarHref({ day, tab })}&src=${c.key}`} className={c.key === activeKey ? PILL_ON : PILL_OFF} aria-current={c.key === activeKey ? 'page' : undefined} data-src={c.key}>
+          <Link prefetch={false} key={c.key} href={`${calendarHref({ day, tab })}&src=${c.key}`} className={c.key === activeKey ? PILL_ON : PILL_OFF} aria-current={c.key === activeKey ? 'page' : undefined} data-src={c.key}>
             {c.label}
             {c.failed ? <span className="ml-2 text-xs">(not read)</span> : c.count !== null ? <span className="ml-2 rounded-full bg-[var(--admin-tint-strong)] px-2 py-0.5 text-xs text-[var(--admin-soft)]">{c.count}</span> : null}
           </Link>
@@ -257,7 +257,7 @@ async function JobsPanel({ day, now }: { day: string; now: Date }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-[var(--admin-soft)]">
-        {jobs.length} scheduled jobs: {by('Failed')} failed, {by('Partially completed')} partially completed, {by('Unverified')} unverified, {by('Passed')} passed, {by('Not yet due')} not yet due. Due runs are counted from each job&rsquo;s schedule up to now; a job is never called passed without its own recorded runs.
+        {jobs.length} scheduled jobs: {by('FAIL')} FAIL, {by('PARTIAL')} PARTIAL, {by('UNVERIFIED')} UNVERIFIED, {by('BLOCKED_EXTERNAL') + by('BLOCKED_AUTHORITY')} BLOCKED, {by('PASS')} PASS, {by('NO_ELIGIBLE_INPUT')} NO_ELIGIBLE_INPUT, {by('NOT_DUE')} NOT_DUE. Due runs are counted from each job&rsquo;s schedule up to now; a job is never called passed without its own recorded runs.
       </p>
       <JobsTable jobs={jobs} day={day} caption={`Every scheduled job on ${dayWords(day)}`} />
     </div>
@@ -345,7 +345,7 @@ async function WeekView({ day, today }: { day: string; today: string }) {
           {days.map((d) => (
             <tr key={d} className={ADMIN_ROW} data-day={d}>
               <th scope="row" className={`${ADMIN_CELL_NAME} font-semibold`}>
-                <Link href={calendarHref({ day: d })} className={`${ADMIN_ROW_CONTROL} text-[var(--admin-ink)] underline-offset-2 hover:underline`} aria-current={d === today ? 'date' : undefined}>
+                <Link prefetch={false} href={calendarHref({ day: d })} className={`${ADMIN_ROW_CONTROL} text-[var(--admin-ink)] underline-offset-2 hover:underline`} aria-current={d === today ? 'date' : undefined}>
                   {dayWords(d).split(' ').slice(0, 3).join(' ')}
                   {d === today ? <span className="ml-2 rounded-full bg-[var(--admin-tint-strong)] px-2 py-0.5 text-xs font-semibold text-[var(--admin-soft)]">Today</span> : null}
                 </Link>
@@ -397,7 +397,7 @@ async function MonthView({ day, today }: { day: string; today: string }) {
           const busy = posts + letters + events > 0
           return (
             <li key={d} className={`min-w-0 border-b border-r ${LINE} ${d === today ? 'bg-[var(--admin-tint-strong)]' : ''}`}>
-              <Link
+              <Link prefetch={false}
                 href={calendarHref({ day: d })}
                 className="block h-full min-h-14 p-1.5 hover:bg-[var(--admin-tint-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-accent)] sm:min-h-24 sm:p-2"
                 aria-label={`${dayWords(d)}: ${posts} posts, ${letters} letters, ${events} events, ${faults} failures`}
@@ -452,7 +452,7 @@ export default async function AdminCalendarPage({ searchParams }: { searchParams
         <>
           <nav aria-label="The day's activities" className={`relative mb-6 flex flex-wrap gap-1 border-b ${LINE} lg:flex-nowrap lg:overflow-x-auto`}>
             {DAY_TABS.filter((t) => allowed.has(t.key)).map((t) => (
-              <Link
+              <Link prefetch={false}
                 key={t.key}
                 href={calendarHref({ day, tab: t.key })}
                 aria-current={t.key === tab ? 'page' : undefined}

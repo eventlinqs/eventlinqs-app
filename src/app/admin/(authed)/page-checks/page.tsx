@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { readPageChecks, readPageCopy } from '@/lib/outreach/page-checks'
 import { stopPageCheckAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -84,9 +85,9 @@ export default async function AdminPageChecksPage({ searchParams }: { searchPara
                 ) : (
                   <form action={stopPageCheckAction}>
                     <input type="hidden" name="id" value={c.id} />
-                    <button type="submit" className={BUTTON}>
+                    <PendingButton pending="Stopping" className={BUTTON}>
                       Stop this check
-                    </button>
+                    </PendingButton>
                   </form>
                 )}
               </div>

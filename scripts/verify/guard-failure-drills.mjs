@@ -403,6 +403,18 @@ const DRILLS = [
     expect: 'hands the visitor to a mail app',
   },
   /*
+   * admin-presses-show-pending (EL COMPLETION, 5 December 2026; Lawal's 10:14 section 27, lessons register row 36):
+   * a press on the admin seemed to do nothing. The regression is a press going back to a bare submit.
+   */
+  {
+    name: 'an admin press is a bare submit again',
+    guard: `${GUARDS}/admin-presses-show-pending.mjs`,
+    file: 'src/app/admin/(authed)/comms/page.tsx',
+    find: '<PendingButton pending="Approving and sending"',
+    replace: '<button type="submit"',
+    expect: 'is a press with no pending state',
+  },
+  /*
    * no-photo-credit-on-pages (WINDOW 5C, 21 November 2026; law 17 (d) as narrowed 19 November 2026): the event page,
    * the gallery and the guide cards printed the register's photo credit. The regressions are a card handing the
    * night's recorded credit on again, and the gallery printing it through creditLine again.

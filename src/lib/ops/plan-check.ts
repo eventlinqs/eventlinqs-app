@@ -9,6 +9,8 @@
  * the refusals counted by reason. A day with nothing scheduled for the rest of it is a failed phase: the board and the
  * 08:00 report say so (src/lib/ops/missed-runs.ts, learned-lines.ts). Pure.
  */
+import { failureOf } from '@/lib/social/correction'
+
 export interface PlanRow {
   readonly eligible: boolean
   readonly reasons: readonly string[]
@@ -52,4 +54,28 @@ export function approvalsNeeded(plan: readonly (PlanRow & { readonly label: stri
 
 export function approvalsNeededWords(names: readonly string[]): string {
   return names.length === 0 ? "no piece needs a person's approval" : `${names.length} need a person's approval at /admin/social: ${names.join('; ')}`
+}
+
+/**
+ * THE EXCEPTIONS, NOT A ROUTINE APPROVAL REQUEST (Lawal's command of 5 December 2026, 10:14, section 11: "Stop sending
+ * routine publication notifications that instruct the founder to approve standard content at its scheduled execution
+ * time. Replace them with ... genuine exception notifications"; production, 4 and 5 December: the 05:40 run emailed
+ * "3 need a person's approval ... before 9:00 am", and the weekend carousel waited for his press). Of the drafted pieces
+ * the policy refused, each one the engine does not settle by itself: a piece with an expired night is set aside by the
+ * correction map (social/correction.ts failureOf: 'expire') and is no exception; any other refusal is named with its
+ * first reason, since a redraw corrects only the server's own pieces and a studio piece with the same reason waits, and a
+ * piece that waits is never left unsaid (a silent stop is a zero tolerance class, LAW 57). Pure.
+ */
+export function heldForADecision(plan: readonly (PlanRow & { readonly label: string })[] | null): string[] {
+  return (plan ?? []).flatMap((r) => {
+    if (r.eligible || r.reasons.some((reason) => failureOf(reason).action === 'expire')) return []
+    return [`${r.label} (${reasonHead(r.reasons[0] ?? 'no reason given')})`]
+  })
+}
+
+/** The exception line hello@ receives: what the policy could not approve, and that everything else runs without a person. */
+export function heldForADecisionWords(names: readonly string[]): string {
+  return names.length === 0
+    ? 'no piece is held for a decision'
+    : `${names.length} piece${names.length === 1 ? ' is' : 's are'} held by a check the standing policy cannot pass: ${names.join('; ')}. The engine draws its own pieces again where it can; any still held will not post unless someone acts. Everything else publishes under the standing policy without you`
 }

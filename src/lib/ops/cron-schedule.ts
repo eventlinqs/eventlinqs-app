@@ -2,10 +2,10 @@
  * THE DAILY OPERATIONAL CHECKLIST'S JUDGE (founder directive of 5 December 2026, section 19). Pure.
  *
  * For each scheduled job: how many runs its vercel.json schedule made due in a window, against the runs it recorded in
- * cron_runs (src/lib/ops/cron-run.ts), classified in the directive's own words. Two rules from the directive shape it:
- * "Do not report success when evidence is unavailable" (a window the ledger did not cover is Unverified, never Passed
- * and never Failed) and "Do not report failure merely because a process was not scheduled to run that day" (nothing
- * due is Not yet due).
+ * cron_runs (src/lib/ops/cron-run.ts), classified in the spec's statuses (section 30). Two rules from the directive
+ * shape it: "Do not report success when evidence is unavailable" (a window the ledger did not cover is UNVERIFIED, never
+ * PASS and never FAIL) and "Do not report failure merely because a process was not scheduled to run that day" (nothing
+ * due is NOT_DUE).
  *
  * Vercel runs cron schedules in UTC: "The timezone is always UTC" (https://vercel.com/docs/cron-jobs, fetched
  * 5 December 2026 01:36), so every field here is read in UTC. The same page, on the two day fields: "When one has a
@@ -13,6 +13,7 @@
  * The five field forms vercel.json uses are read: *, n, a-b, a,b,c and any of them with /step. Anything else is
  * refused, never guessed.
  */
+import type { DeclaredOutcome } from './declared-outcome'
 
 export type CronSpec = {
   readonly source: string
@@ -79,7 +80,13 @@ export function dueBetween(spec: CronSpec, from: Date, to: Date): number {
   return n
 }
 
-export type JobVerdict = 'Passed' | 'Failed' | 'Partially completed' | 'Not yet due' | 'Unverified'
+/**
+ * THE SPEC'S STATUSES (automation architecture of 5 December 2026, section 30; master order item 7): the daily report
+ * distinguishes PASS, FAIL, PARTIAL, NOT_DUE, NO_ELIGIBLE_INPUT, BLOCKED_EXTERNAL, BLOCKED_AUTHORITY and UNVERIFIED.
+ * The first four and UNVERIFIED come from the recorded runs against the schedule; the other three only from what a
+ * job's own answer declared (./declared-outcome.ts), never guessed from silence.
+ */
+export type JobVerdict = 'PASS' | 'FAIL' | 'PARTIAL' | 'NOT_DUE' | 'NO_ELIGIBLE_INPUT' | 'BLOCKED_EXTERNAL' | 'BLOCKED_AUTHORITY' | 'UNVERIFIED'
 
 export function classifyJob(input: {
   readonly due: number
@@ -90,12 +97,14 @@ export function classifyJob(input: {
   /** When the run ledger began recording this job; null when it never has. */
   readonly ledgerSince: Date | null
   readonly windowStart: Date
+  /** What the window's successful runs declared together (./declared-outcome.ts combineDeclared); null when none. */
+  readonly declared?: DeclaredOutcome | null
 }): JobVerdict {
-  if (input.due === 0) return 'Not yet due'
-  if (input.runs === 0 && (input.ledgerSince === null || input.ledgerSince > input.windowStart)) return 'Unverified'
-  if (input.runs === 0 || input.lastOk === false) return 'Failed'
-  if (input.failed > 0 || input.runs - input.failed < input.due) return 'Partially completed'
-  return 'Passed'
+  if (input.due === 0) return 'NOT_DUE'
+  if (input.runs === 0 && (input.ledgerSince === null || input.ledgerSince > input.windowStart)) return 'UNVERIFIED'
+  if (input.runs === 0 || input.lastOk === false) return 'FAIL'
+  if (input.failed > 0 || input.runs - input.failed < input.due) return 'PARTIAL'
+  return input.declared ?? 'PASS'
 }
 
 const utcMinute = (d: Date) => `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`

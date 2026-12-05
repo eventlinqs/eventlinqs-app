@@ -351,6 +351,45 @@ export function collectionStore(db: SupabaseClient): CollectionStore {
       if (perr) throw new Error(`the accepted night could not be published: ${perr.message}`)
     },
 
+    async rejudgeWaiting(row): Promise<void> {
+      /* Only a row still waiting and never reviewed: status waiting, no reviewer, decided_by person (the column's value for
+         a row no rule decided). Its reasons and confidence become this read's; nothing else moves. */
+      const update = (reasons: readonly string[], confidence: string) =>
+        db
+          .from('listing_candidates')
+          .update({ reasons: [...reasons], confidence })
+          .eq('source_id', row.sourceId)
+          .eq('page_url', row.pageUrl)
+          .eq('starts_at', row.startsAt)
+          .eq('status', 'waiting')
+          .eq('decided_by', 'person')
+          .is('reviewed_by', null)
+      let { error } = await update(row.reasons, row.confidence)
+      /* A reason a database does not yet allow (listing_candidates_reasons_known): the nearest it allows, as land() does. */
+      if (error && /listing_candidates_reasons_known/.test(error.message)) {
+        const fallback = landableAfterRefusal(row.reasons, row.confidence)
+        ;({ error } = await update(fallback.reasons, fallback.confidence))
+      }
+      if (error) throw new Error(`the waiting night could not take today's judgement: ${error.message}`)
+    },
+
+    async acceptWaitingLinks(row): Promise<boolean> {
+      /* Only a row still waiting, of links, judged high by today's read (linksByRule): a person's decision is never
+         overwritten, and the database lets the rule decide no other row (listing_candidates_decided_by). */
+      if (row.kind !== 'adds_links' || row.decidedBy !== 'partner_rule' || row.confidence !== 'high') return false
+      const { data: moved, error } = await db
+        .from('listing_candidates')
+        .update({ status: 'accepted', decided_by: 'partner_rule', confidence: row.confidence, reasons: row.reasons, reviewed_at: row.foundAt })
+        .eq('source_id', row.sourceId)
+        .eq('page_url', row.pageUrl)
+        .eq('starts_at', row.startsAt)
+        .eq('kind', 'adds_links')
+        .eq('status', 'waiting')
+        .select('id')
+      if (error) throw new Error(`the waiting links could not be decided by the rule: ${error.message}`)
+      return (moved ?? []).length > 0
+    },
+
     async publishHuntNight(row, hunt, venueName): Promise<'published' | 'promoted' | void> {
       /* The candidate as the run landed it: one the hunt's rule accepted and not yet published (idempotent), or one that
          waited for a person from before the hunt read the page, decided by the rule now (huntDecision, car 44b). Every
