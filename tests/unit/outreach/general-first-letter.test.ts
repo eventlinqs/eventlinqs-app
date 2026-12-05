@@ -65,10 +65,13 @@ describe('the wiring, as the planner and the report run it', () => {
   const planner = readFileSync('src/lib/outreach/planner.ts', 'utf8').replace(/\r\n/g, '\n')
   const route = readFileSync('src/app/api/cron/health-heartbeat/route.ts', 'utf8').replace(/\r\n/g, '\n')
 
-  it('a play whose cohort says general writes to the four guide cities unless it names its own', () => {
+  // Row 90 (Lawal's 23:55 of 5 December 2026: city is optional): the general letter also writes to an organiser no road
+  // places, without its city's words; a play that names its own cities keeps them (driven in no-city-letter.test.ts).
+  it('a play whose cohort says general writes to the four guide cities, and to an organiser with no city on record, unless it names its own', () => {
     expect(planner).toContain('export type CohortRule = { cities?: string[]; organisers?: string[]; general?: boolean }')
     expect(planner).toContain('const cohortCities = rule.cities && rule.cities.length > 0 ? rule.cities : general ? [...ACQ_GUIDE_CITIES] : null')
-    expect(planner).toContain('allowed = new Set(real.filter((o) => cohortCities.includes(cities.get(o.id) ?? \'\')).map((o) => o.id))')
+    expect(planner).toContain('const cityOptional = general && !(rule.cities && rule.cities.length > 0)')
+    expect(planner).toContain("allowed = new Set(real.filter((o) => (cities.has(o.id) ? cohortCities.includes(cities.get(o.id) ?? '') : cityOptional)).map((o) => o.id))")
   })
 
   it('each organiser is read against the clock before its letter is drafted, and passed over with why', () => {
