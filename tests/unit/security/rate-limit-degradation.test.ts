@@ -27,12 +27,25 @@ const { checkRateLimit, __resetMemoryRateLimitBuckets } = await import('@/lib/re
 
 const POLICY = { key: 'auth-login:203.0.113.7', limit: 5, windowSec: 600 }
 
+/*
+ * THE CLOCK IS HELD INSIDE ONE WINDOW. The limiter counts in fixed windows of windowSec aligned to the clock, in the
+ * shared store and in the fallback alike (`rl:${key}:${windowStart}`, and memoryRateLimit(`${key}:${windowStart}`)), so
+ * a loop that runs across a window's edge starts a second count, as the store would. On the wall clock these tests
+ * were red whenever they ran at one: heavy run 47479033970's "bounds a failClosed policy" logged its ten calls at
+ * 04:40:00.093 to 04:40:00.108 UTC, on a 600 second edge, and allowed 7 ("expected 7 to be 5"). Held in the middle of a
+ * window, each test asserts what it says (a window's count); the edge itself is asserted below, by name.
+ */
+const MID_WINDOW = new Date('2026-12-05T04:45:00.000Z') // 300 s into the 600 s window from 04:40:00
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(MID_WINDOW)
   __resetMemoryRateLimitBuckets()
   getRedisClient.mockReset()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
 })
 
@@ -99,6 +112,25 @@ describe('store ERRORS: the control degrades, it does not disappear', () => {
     // A different IP must still be served.
     const other = await checkRateLimit({ ...POLICY, key: 'auth-login:198.51.100.4' })
     expect(other.ok).toBe(true)
+  })
+
+  it("starts a new count at the window's edge, as the shared store does, and never more than the limit within a window", async () => {
+    getRedisClient.mockReturnValue({
+      incr: async () => {
+        throw new Error('down')
+      },
+      expire: async () => 1,
+    })
+    const edge = Date.UTC(2026, 11, 5, 4, 50, 0) // 04:50:00 UTC, a multiple of 600 s
+    vi.setSystemTime(edge - 1)
+    const before = []
+    for (let i = 0; i < 7; i++) before.push(await checkRateLimit({ ...POLICY }))
+    expect(before.filter((r) => r.ok).length).toBe(POLICY.limit)
+    vi.setSystemTime(edge)
+    const after = []
+    for (let i = 0; i < 7; i++) after.push(await checkRateLimit({ ...POLICY }))
+    expect(after.filter((r) => r.ok).length).toBe(POLICY.limit)
+    expect(after[6]!.ok).toBe(false)
   })
 
   it('reports a real remaining count while degraded, not a fabricated full quota', async () => {

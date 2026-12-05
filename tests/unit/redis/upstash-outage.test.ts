@@ -60,8 +60,18 @@ const policy = { key: 'checkout-reserve:203.0.113.9', limit: 3, windowSec: 60, f
 describe('Upstash answers with an error (a suspended account, a wrong token)', () => {
   test('a fail closed limiter degrades to the per-instance window: allowed, then refused past its limit, never a 500', async () => {
     point(refuses)
+    // The limiter counts in fixed windows aligned to the clock (src/lib/redis/rate-limit.ts, windowStart), so four
+    // calls over the wire that ran across a 60 second edge would start a second count. Held 30 s into a window, the
+    // test asserts one window's count; only Date is held, so the client's request timeout runs on real timers
+    // (tests/unit/security/rate-limit-degradation.test.ts, heavy run 47479033970).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T04:45:30.000Z'))
     const results = []
-    for (let i = 0; i < 4; i++) results.push(await checkRateLimit(policy))
+    try {
+      for (let i = 0; i < 4; i++) results.push(await checkRateLimit(policy))
+    } finally {
+      vi.useRealTimers()
+    }
     expect(results.map((r) => r.ok)).toEqual([true, true, true, false])
     expect(results[3].reason).toBeUndefined()
   })
