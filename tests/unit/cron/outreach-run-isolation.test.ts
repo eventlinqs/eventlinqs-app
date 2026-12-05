@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   throwInboxOf: null as string | null,
   throwPlays: false,
   throwJudging: false,
+  throwStanding: false,
   calls: [] as string[],
   phase: [] as { result: string; failed: boolean }[],
 }))
@@ -76,6 +77,14 @@ vi.mock('@/lib/outreach/twenty-drafts', () => ({
   founderAccount: async () => ({ id: null, why: 'stood in' }),
   storeSegmentALetters: async () => [],
 }))
+// The standing acquisition play (lessons row 87) is its own step in its own guard, before the plays are planned.
+vi.mock('@/lib/outreach/standing-play', () => ({
+  ensureStandingPlay: async () => {
+    h.calls.push('standing')
+    if (h.throwStanding) throw new Error('the standing play: boom')
+    return { state: 'running', playId: 'p-standing' }
+  },
+}))
 vi.mock('@/lib/outreach/follow-ups', () => ({ draftDay4FollowUps: async () => ({}), draftDay10FollowUps: async () => ({}) }))
 vi.mock('@/lib/outreach/sent-sync', () => ({ syncSentItems: async () => ({}) }))
 vi.mock('@/lib/social/three-posts', () => ({ draftTheSpotlight: async () => ({}) }))
@@ -99,6 +108,7 @@ beforeEach(() => {
   h.throwInboxOf = null
   h.throwPlays = false
   h.throwJudging = false
+  h.throwStanding = false
   h.calls = []
   h.phase = []
   process.env.CRON_SECRET = 'sekret'
@@ -127,6 +137,22 @@ describe('one failure is contained; the outreach run goes on', () => {
     expect(h.phase).toHaveLength(1)
     expect(h.phase[0].failed).toBe(true)
     expect(h.phase[0].result).toContain('contained: the inbox of lawal@eventlinqs.com: Graph 503 for lawal@eventlinqs.com')
+  })
+
+  test('the standing play is made before the plays are planned; when it throws, the plays are still planned and the sender sends', async () => {
+    const quiet = await (await GET(req)).json()
+    expect(quiet.standing).toEqual({ state: 'running', playId: 'p-standing' })
+    expect(h.calls.indexOf('standing')).toBeGreaterThan(-1)
+    expect(h.calls.indexOf('standing')).toBeLessThan(h.calls.indexOf('planned'))
+    h.calls = []
+    h.phase = []
+    h.throwStanding = true
+    const res = await GET(req)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.standing).toEqual({ error: 'the standing play: boom', step: 'the standing acquisition play' })
+    expect(body.faults).toContainEqual({ error: 'the standing play: boom', step: 'the standing acquisition play' })
+    expect(h.calls).toEqual(expect.arrayContaining(['judged', 'planned', 'dms', 'partners', 'sender']))
   })
 
   test('the plays throw: the DMs, the partners and the sender still run', async () => {

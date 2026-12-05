@@ -22,6 +22,7 @@ import { syncSentItems } from '@/lib/outreach/sent-sync'
 import { draftTheSpotlight } from '@/lib/social/three-posts'
 import { basisPoolStore, POOL_HOUR, POOL_MINUTE_FROM, POOL_TARGET, poolCapFor, poolCapForNeed, poolLine, runBasisPool, weekFirstLetters, type PoolOutcome } from '@/lib/outreach/basis-pool'
 import { readAcqPool } from '@/lib/outreach/acq-pool'
+import { ensureStandingPlay } from '@/lib/outreach/standing-play'
 import { engineRecheckStore, recheckUnticked } from '@/lib/outreach/engine-recheck'
 
 /**
@@ -32,7 +33,9 @@ import { engineRecheckStore, recheckUnticked } from '@/lib/outreach/engine-reche
  *      older than seven days);
  *   2. replies: the inbox read through Graph for the last two days (each message handled once, by its id), stops and
  *      clear answers acted on, anything unclear left for Lawal;
- *   3. the plays Lawal approved draft what is due, within each play's cap for the day, and the DMs Lawal sends by hand
+ *   3. the standing acquisition play is made when none of its name exists, under Lawal's recorded standing yes
+ *      (src/lib/outreach/standing-play.ts, lessons row 87); then
+ *      the plays Lawal approved draft what is due, within each play's cap for the day, and the DMs Lawal sends by hand
  *      are drafted and held for him (never sent by the system);
  *   4. the sender sends what is queued, inside the recipient's business hours, as the sender's mode allows;
  *   5. every organiser's acquisition state is refreshed from its proof (organiser_acquisition_refresh_all, migration
@@ -71,6 +74,7 @@ export async function GET(request: NextRequest) {
     let inbox: unknown = 'not read: no Graph credentials'
     let plays: unknown = 'not planned: no person has set the sender'
     let judged: unknown = 'not judged: no person has set the sender'
+    let standing: unknown = 'not made: no person has set the sender'
     let dms: unknown = 'not drafted: no person has set the sender'
     let partners: unknown = 'not drafted: no person has set the sender'
     if (sender.data.mode !== 'hold' && actingUser) {
@@ -98,6 +102,14 @@ export async function GET(request: NextRequest) {
         }
         inbox = read
       }
+      // THE STANDING ACQUISITION PLAY (lessons row 87; Lawal's 19:35 of 5 December 2026): made here when none of its name
+      // exists, under his recorded standing yes, so the plan below always has the engine's own acquisition play; one a
+      // person stopped stays stopped and the 08:00 report says so (src/lib/outreach/standing-play.ts).
+      standing = await isolated(RUN, 'the standing acquisition play', async () => {
+        const founder = await founderAccount(db)
+        return ensureStandingPlay(db, founder.id === null ? { founderId: null, founderWhy: founder.why } : { founderId: founder.id })
+      })
+      console.log(`[cron/outreach-run] the standing play: ${JSON.stringify(standing)}`)
       // The learning loop judges each play's test once, before the plan, so the winner is drafted from the same run.
       judged = await isolated(RUN, 'judging the plays', () => judgePlays(db, now))
       plays = await isolated(RUN, 'planning the plays', () => planPlays(db, { now, origin, actingUser }))
@@ -272,7 +284,7 @@ export async function GET(request: NextRequest) {
     // THE TIMETABLE'S OUTREACH PHASES, MEASURED (the daily timetable, locked 20 November 2026; src/lib/ops/phase-runs.ts):
     // the phase this quarter hour holds, the letters this run sent as its units.
     // Every step this run contained, by name: a mailbox's read, the plays, the DMs, the partners (F1), the engine's re-read (F5).
-    const faults = [...(typeof inbox === 'object' && inbox !== null ? Object.values(inbox) : []), judged, plays, dms, partners, recheck, lapsed].filter(isStepFault)
+    const faults = [...(typeof inbox === 'object' && inbox !== null ? Object.values(inbox) : []), standing, judged, plays, dms, partners, recheck, lapsed].filter(isStepFault)
     const outreachPhase = outreachPhaseAt(melbourneMinutes(now))
     if (outreachPhase) {
       const report = sent as { sent?: readonly unknown[]; failed?: readonly unknown[]; refused?: readonly unknown[]; note?: string }
@@ -292,7 +304,7 @@ export async function GET(request: NextRequest) {
     // no new cron. A failed read or write is named in the answer and never stops the run above.
     const watchdog = await recordMissedRuns(db, now)
     if ('unread' in watchdog) console.error('[cron/outreach-run] the missed-run alarm could not run:', watchdog.unread)
-    return NextResponse.json({ ok: true, faults, dns, inbox, judged, plays, dms, partners, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
+    return NextResponse.json({ ok: true, faults, dns, inbox, standing, judged, plays, dms, partners, selfQueued, repliesQueued, sent, acquisition, tasks, twenty, spotlight, followUps, recheck, sentItems, pool, watchdog })
   } catch (err) {
     console.error('[cron/outreach-run] failed:', err)
     return NextResponse.json({ error: 'outreach run failed' }, { status: 500 })
