@@ -71,6 +71,9 @@ jobs:
       - name: Build (prebuild runs every registered guard)
         run: npm run build
 
+      - name: The new route's chunk set and its twins (EL COMPLETION, run only)
+        run: node scripts/verify/route-twins.mjs /admin/accounts
+
   suite:
     name: heavy · the whole suite, judged by the verification runner
     runs-on: ubuntu-24.04
@@ -115,4 +118,3 @@ jobs:
           path: ${{ runner.temp }}/heavy-evidence/*.json
           if-no-files-found: error
           retention-days: 30
-

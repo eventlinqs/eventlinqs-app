@@ -93,8 +93,10 @@ describe('Graph', () => {
     const got = await graphReadInbox(cfg, '2026-10-29T00:00:00Z', fetchImpl)
     expect(seen[0].prefer).toBe('outlook.body-content-type="text"')
     expect(seen[0].url).toContain('internetMessageHeaders')
+    // The message's own place in Outlook on the web, the one link a business inbox notice carries (master order s9).
+    expect(seen[0].url).toContain('webLink')
     expect(seen[1].url).toBe('https://graph.microsoft.com/next')
-    expect(got).toEqual([{ graphId: '1', internetMessageId: '<r1@venue>', subject: 'Re: x', fromAddress: 'sam@venue.example', fromName: 'Sam', receivedAt: '2026-10-29T01:00:00Z', text: 'Yes please', headers: { 'in-reply-to': '<abc@eventlinqs.com>' }, hasAttachments: false, conversationId: '' }])
+    expect(got).toEqual([{ graphId: '1', internetMessageId: '<r1@venue>', subject: 'Re: x', fromAddress: 'sam@venue.example', fromName: 'Sam', receivedAt: '2026-10-29T01:00:00Z', text: 'Yes please', headers: { 'in-reply-to': '<abc@eventlinqs.com>' }, hasAttachments: false, conversationId: '', webLink: '' }])
   })
 })
 

@@ -13,15 +13,17 @@
  *
  * Pure.
  */
+import { melbourneWords } from '@/lib/comms/business-notice'
 
 // 'submissions' leads (the PM's 15:00 of 8 November 2026): an organiser's event not live an hour after it was sent in is
 // the first thing Lawal sees.
-export const SOURCE_KEYS = ['submissions', 'pieces', 'letters', 'photos', 'plays', 'paused_sends', 'unclear_replies', 'exceptions'] as const
+export const SOURCE_KEYS = ['submissions', 'pieces', 'deadlines', 'letters', 'photos', 'plays', 'paused_sends', 'unclear_replies', 'exceptions'] as const
 export type SectionKey = (typeof SOURCE_KEYS)[number]
 
 export const SECTION_TITLES: Readonly<Record<SectionKey, string>> = {
   submissions: 'Organiser events not live after an hour',
   pieces: 'Posts to approve',
+  deadlines: 'Business mail with a deadline',
   letters: 'Letters to approve',
   photos: 'Organiser photos to look at',
   plays: 'Plays to approve',
@@ -44,6 +46,11 @@ export interface QueueItem {
    * /admin/social: its id. Absent on everything that is a judgement on its own page, never a yes to a ready draft.
    */
   readonly approvePiece?: string
+  /**
+   * Its due time, when it has one of its own (a business mail deadline, master order section 9): its task takes it, and its
+   * section is ordered by it. Absent everywhere else, where the task is due the day after the item began waiting.
+   */
+  readonly due?: string
 }
 
 type Named = { name: string } | { name: string }[] | null
@@ -129,7 +136,7 @@ export function queueOf(sources: readonly Source[]): Queue {
     const items = mine
       .flatMap((s) => (s.read.state === 'read' ? s.read.items : []))
       .slice()
-      .sort((a, b) => Date.parse(a.since) - Date.parse(b.since) || a.id.localeCompare(b.id))
+      .sort((a, b) => Date.parse(a.due ?? a.since) - Date.parse(b.due ?? b.since) || a.id.localeCompare(b.id))
     const unread = mine.flatMap((s) =>
       s.read.state === 'not_landed'
         ? [`${s.name}: not on this database yet (${s.read.owner}).`]
@@ -306,4 +313,54 @@ export function heldUnpayableItems(
       },
     ]
   })
+}
+
+/** A message in the business mailboxes waiting for a person (src/lib/comms/business-inbox.ts, readOpenBusinessMail). */
+export type WaitingMail = {
+  readonly id: string
+  readonly mailbox: string
+  readonly from: string | null
+  readonly subject: string | null
+  readonly receivedAt: string | null
+  readonly deadlineAt: string | null
+  readonly deadlineStated: boolean
+  readonly onlyLawal: boolean
+  readonly step: string | null
+  readonly missed: boolean
+}
+
+/**
+ * THE BUSINESS MAIL WAITING (master order section 9, Lawal 12:26 of 5 December 2026: "shown in the admin day view and
+ * Exceptions"; "a missed deadline raises an exception"). Each message waiting for a person is an item of 'Business mail
+ * with a deadline', due at its deadline, so its task carries that time; one whose deadline has passed is also an
+ * Exception of its own, so a missed deadline is never only a line among others. Both are acted on at /admin/accounts.
+ */
+export function businessMailItems(mail: readonly WaitingMail[]): { deadlines: QueueItem[]; missed: QueueItem[] } {
+  const deadlines: QueueItem[] = []
+  const missed: QueueItem[] = []
+  for (const m of mail) {
+    const who = m.from ?? 'A person'
+    const subject = m.subject ?? '(no subject)'
+    const when = m.deadlineAt ? melbourneWords(m.deadlineAt) : null
+    const since = m.receivedAt ?? m.deadlineAt ?? new Date(0).toISOString()
+    const step = m.step ?? 'Read it and decide'
+    deadlines.push({
+      id: `inbox:${m.id}`,
+      what: `${who}: ${subject}`,
+      why: `${m.onlyLawal ? 'Only you can do this. ' : ''}${step}${when ? `. Due ${when}, ${m.deadlineStated ? 'as the message states' : 'our answer time'}` : ''}. In ${m.mailbox}.`,
+      since,
+      href: '/admin/accounts',
+      ...(m.deadlineAt ? { due: m.deadlineAt } : {}),
+    })
+    if (m.missed && when) {
+      missed.push({
+        id: `missed:${m.id}`,
+        what: `Deadline passed: ${who}: ${subject}`,
+        why: `It was due ${when} and is not marked handled. ${step}.`,
+        since: m.deadlineAt ?? since,
+        href: '/admin/accounts',
+      })
+    }
+  }
+  return { deadlines, missed }
 }

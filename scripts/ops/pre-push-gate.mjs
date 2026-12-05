@@ -105,8 +105,31 @@ import { PARITY_SINK_PORT, parityStandInAnswers } from '../verify/sentry-parity-
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 const NODE = process.execPath
-const NPM_CLI = join(dirname(NODE), 'node_modules', 'npm', 'bin', 'npm-cli.js')
-const NPX_CLI = join(dirname(NODE), 'node_modules', 'npm', 'bin', 'npx-cli.js')
+
+/**
+ * NPM'S OWN COMMAND FILES, WHERE THIS NODE'S INSTALLATION KEEPS THEM (lessons register row 59). The gate ran them from
+ * beside the node binary only, the Windows layout; on a GitHub runner the build step stopped at once, run 47466526575:
+ * "Error: Cannot find module '/opt/hostedtoolcache/node/24.22.3/x64/bin/node_modules/npm/bin/npm-cli.js'". So each place
+ * an installation may keep them is tried in turn: beside the binary, under the prefix's lib (the binary's folder's
+ * parent), and beside the npm that started this process (npm_execpath, when it names npm-cli.js). Found on first use, so
+ * importing the gate never needs npm; none found throws with every place it looked.
+ * @param {'npm' | 'npx'} name
+ * @param {{ execPath?: string, env?: Record<string, string | undefined>, exists?: (path: string) => boolean }} [opts]
+ * @returns {string}
+ */
+export function npmCliFile(name, { execPath = process.execPath, env = process.env, exists = existsSync } = {}) {
+  const file = `${name}-cli.js`
+  const tried = [
+    join(dirname(execPath), 'node_modules', 'npm', 'bin', file),
+    join(dirname(dirname(execPath)), 'lib', 'node_modules', 'npm', 'bin', file),
+    ...(env.npm_execpath && /npm-cli\.js$/.test(env.npm_execpath) ? [join(dirname(env.npm_execpath), file)] : []),
+  ]
+  const found = tried.find((p) => exists(p))
+  if (!found) throw new Error(`${file} was not found for ${execPath}: looked in ${tried.join(', ')}`)
+  return found
+}
+const npmCli = () => npmCliFile('npm')
+const npxCli = () => npmCliFile('npx')
 /** The exact package spec .github/workflows/lighthouse.yml runs, so the assertion engine is the same one. */
 export const LHCI_SPEC = '@lhci/cli@0.15.1'
 const TMP = join(ROOT, '.tmp')
@@ -419,7 +442,7 @@ function bundledLighthouseCli(env) {
       '',
     ].join('\n'),
   )
-  const r = spawnSync(NODE, [NPX_CLI, '--yes', '-p', LHCI_SPEC, '--', 'node', probe], { cwd: ROOT, env, encoding: 'utf8' })
+  const r = spawnSync(NODE, [npxCli(), '--yes', '-p', LHCI_SPEC, '--', 'node', probe], { cwd: ROOT, env, encoding: 'utf8' })
   rmSync(probe, { force: true })
   const cli = (r.stdout ?? '').trim().split(/\r?\n/).pop() ?? ''
   if (r.status !== 0 || !cli || !existsSync(cli)) {
@@ -961,7 +984,7 @@ async function runLighthouse(env) {
     exec(NODE, ['scripts/ci/lighthouse-truth-table.mjs', '.lighthouseci'], env)
     const seo = exec(NODE, ['scripts/ci/assert-seo-audits.mjs', '.lighthouseci'], env)
     if (seo !== 0) return seo
-    const asserted = exec(NODE, [NPX_CLI, '--yes', LHCI_SPEC, 'assert', '--config=./lighthouserc.json'], env)
+    const asserted = exec(NODE, [npxCli(), '--yes', LHCI_SPEC, 'assert', '--config=./lighthouserc.json'], env)
     // A RED SCORE HAS TWO POSSIBLE CAUSES AND THE NUMBERS CANNOT TELL THEM
     // APART. Either the page got slower, or this laptop did. Until 9 September
     // 2026 the step reported only the first, and on 8 September that sent a
@@ -1112,7 +1135,7 @@ export const STEPS = [
     title: 'npm run build: prebuild, then next build',
     mirrors: ['npm run build'],
     env: 'local',
-    run: (env) => exec(NODE, [NPM_CLI, 'run', 'build'], env),
+    run: (env) => exec(NODE, [npmCli(), 'run', 'build'], env),
   },
   {
     id: 'indexing',
