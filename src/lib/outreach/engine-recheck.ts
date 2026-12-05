@@ -95,25 +95,41 @@ export async function recheckUnticked(store: RecheckStore, fetcher: Fetcher, now
   return out
 }
 
-async function readOne(store: RecheckStore, fetcher: Fetcher, c: UntickedContact, pauseMs: number): Promise<string> {
+/**
+ * A published page as read now, under its robots rules, once, politely; or why it was not read. `lasting` says whether
+ * the reason is the page's own (an address that is not one, not https, robots barring it, the page gone with 404 or 410)
+ * or the moment's (no answer, a refusal to answer, a server fault), which the next read may not meet. Shared by this
+ * turn and by the sender's read at the minute a letter would leave (./send-recheck.ts).
+ */
+export async function readPublishedPage(
+  fetcher: Fetcher,
+  pageUrl: string,
+  pauseMs: number,
+): Promise<{ readonly html: string } | { readonly why: string; readonly lasting: boolean }> {
   let at: URL
   try {
-    at = new URL(c.pageUrl)
+    at = new URL(pageUrl)
   } catch {
-    return 'its recorded page is not an address'
+    return { why: 'its recorded page is not an address', lasting: true }
   }
-  if (at.protocol !== 'https:') return 'its recorded page is not read over https'
+  if (at.protocol !== 'https:') return { why: 'its recorded page is not read over https', lasting: true }
   const robots = await get(fetcher, `${at.origin}/robots.txt`)
-  if (robots.status === null || robots.status === 403 || robots.status === 429 || robots.status >= 500) return `robots.txt answered ${robots.status ?? 'nothing'}: not read`
-  if (robotsVerdict(robots.status, robots.body, at.pathname + at.search) === 'disallowed') return 'its robots.txt does not allow the page to be read'
+  if (robots.status === null || robots.status === 403 || robots.status === 429 || robots.status >= 500) return { why: `robots.txt answered ${robots.status ?? 'nothing'}: not read`, lasting: false }
+  if (robotsVerdict(robots.status, robots.body, at.pathname + at.search) === 'disallowed') return { why: 'its robots.txt does not allow the page to be read', lasting: true }
   if (pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs))
-  const page = await get(fetcher, c.pageUrl)
-  if (!page.body) return `the page answered ${page.status ?? 'nothing'}`
-  const refusal = recheckRefusal(c, page.body)
+  const page = await get(fetcher, pageUrl)
+  if (!page.body) return { why: `the page answered ${page.status ?? 'nothing'}`, lasting: page.status === 404 || page.status === 410 }
+  return { html: page.body }
+}
+
+async function readOne(store: RecheckStore, fetcher: Fetcher, c: UntickedContact, pauseMs: number): Promise<string> {
+  const page = await readPublishedPage(fetcher, c.pageUrl, pauseMs)
+  if ('why' in page) return page.why
+  const refusal = recheckRefusal(c, page.html)
   if (refusal) return refusal
   const site = c.website ? domainOf(c.website) : null
   const kind = site ? (addressKind(c.address, site) as 'own domain' | 'free mail') : 'free mail'
-  const checked = await store.check({ organiserId: c.organiserId, address: c.address, pageUrl: c.pageUrl, pageHtml: page.body, inGuideCity: c.inGuideCity, kind, quote: quoteFor(words(page.body), c.address) })
+  const checked = await store.check({ organiserId: c.organiserId, address: c.address, pageUrl: c.pageUrl, pageHtml: page.html, inGuideCity: c.inGuideCity, kind, quote: quoteFor(words(page.html), c.address) })
   return checked === 'checked' ? 'checked' : 'the page copy or the tick could not be saved'
 }
 
