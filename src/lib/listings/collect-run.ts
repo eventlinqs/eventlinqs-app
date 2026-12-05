@@ -19,7 +19,7 @@ import { eventPagesFromListPage, eventPagesFromSitemap, isSitemap, pageRuleFor }
 import { HUNT_HOLDS, huntVenue, likelyDuplicate, plausibleHuntStart, type HuntSource } from './headline-hunt'
 import { canaryOpen, inCanaryTenth } from './canary'
 import { nightsThatLeft } from './left-source'
-import { CAPTURE_RULE_PER_RUN, captureDecision, underCaptureRule } from './capture-rule'
+import { captureDecision, captureShareEnds, underCaptureRule, underHeldVenueRule } from './capture-rule'
 
 /** One page a second on a site a page rule reads (the CONTROLLER's 15:54 of 1 November 2026). */
 export const PAGE_PAUSE_MS = 1000
@@ -113,6 +113,16 @@ export type CollectionStore = {
    */
   /** 'promoted' when a night that waited for a person is decided by the hunt's rule now and published (car 44b). */
   publishHuntNight?(row: CandidateRow, hunt: HuntSource, venueName: string): Promise<'published' | 'promoted' | void>
+  /**
+   * A waiting row of links (the same source, page and start) decided by the rule now (linksByRule): accepted, by the rule,
+   * at today's judgement. True when a waiting row moved; a row a person decided is never touched.
+   */
+  acceptWaitingLinks?(row: CandidateRow): Promise<boolean>
+  /**
+   * A waiting row (the same source, page and start) that no person or rule has decided takes this read's reasons and
+   * confidence; a row decided by anyone is left as it is. Idempotent.
+   */
+  rejudgeWaiting?(row: CandidateRow): Promise<void>
   /**
    * Takes every waiting row whose night has passed out of the queue, saying so; returns how many. onlySources narrows
    * it to those sources' rows (a drive on TEST, which must not touch rows it did not plant); the run never passes it.
@@ -272,6 +282,34 @@ async function stillNew(store: CollectionStore, plan: CandidatePlan): Promise<Ca
   const held = await store.heldLinks(plan.eventId)
   const links = plan.event.links.filter((l) => !held.has(l.url))
   return links.length === 0 ? null : { ...plan, event: { ...plan.event, links } }
+}
+
+/**
+ * WHY A RULE SOURCE'S NIGHT WAITS (Lawal's 'EL found events: b' of 5 December 2026; production that morning: 144 high
+ * confidence nights waiting for a person with no reason). A night from the hunt's page or a venue's own programme that
+ * the rule does not publish, and that no other hold already explains, carries the one that kept it: a venue the page does
+ * not speak for and EventLinqs does not hold there, a start between midnight and 9 am, or a likely duplicate. Pure.
+ */
+export function ruleRefusalOf(
+  night: FoundEvent,
+  ruleSource: HuntSource | null,
+  known: readonly KnownEvent[],
+): Extract<CandidateReason, 'venue_not_known' | 'implausible_time' | 'similar_listing'> | null {
+  if (!ruleSource || huntVenue(ruleSource, night.venueName) === null) return 'venue_not_known'
+  if (!plausibleHuntStart(night.startsAt)) return 'implausible_time'
+  if (likelyDuplicate(night, known, ruleSource.citySlug, (iso) => platformDay(new Date(iso)))) return 'similar_listing'
+  return null
+}
+
+/**
+ * A link a rule source's own page gives for a night EventLinqs already lists (Lawal's 'EL found events: b'; production,
+ * 5 December 2026: 58 such links from Comedy Republic, Bird's Basement, Melbourne Comedy Club, Geelong Arts Centre and
+ * Eureka Centre Ballarat waited for a person at high confidence). A verified source under a rule that may publish its
+ * nights whole may add a link to one, as a partner's may; the link is asked first like a new night's (linkUnreached).
+ */
+export function linksByRule(source: Pick<RegisteredSource, 'verified' | 'partner' | 'hunt' | 'ownProgramme' | 'pageUrl' | 'citySlug'>, plan: CandidatePlan, confidence: Confidence): boolean {
+  if (plan.kind !== 'adds_links' || confidence !== 'high' || !source.verified || source.partner) return false
+  return Boolean(source.hunt || source.ownProgramme) || underCaptureRule(source)
 }
 
 /**
@@ -439,8 +477,41 @@ export async function runCollection(
             if (rule && (isSitemap(res.body) || listPage)) {
               raw = []
               const pages = listPage ? eventPagesFromListPage(res.body, source.pageUrl, rule) : eventPagesFromSitemap(res.body, rule)
+              /* A list in pages: the rule names its further list pages from the first one's own pager, and each is read as
+                 the first was, robots.txt asked, one page a second, never past the deadline, a 403 or 429 stopping the site
+                 for the run (no listing is then asked); a page that does not answer leaves the read partial. Bounded by
+                 the same page cap as the listings (bendigoregion.com.au, EL COMPLETION, 5 December 2026). */
+              if (listPage && rule.listPages) {
+                for (const more of rule.listPages(res.body, source.pageUrl).slice(0, pageCap)) {
+                  if (Date.now() >= deadline) {
+                    complete = false
+                    break
+                  }
+                  const at = new URL(more)
+                  let siteRobots = robotsByOrigin.get(at.origin)
+                  if (!siteRobots) {
+                    siteRobots = await get(fetcher, `${at.origin}/robots.txt`)
+                    robotsByOrigin.set(at.origin, siteRobots)
+                  }
+                  if (robotsVerdict(siteRobots.status, siteRobots.body, at.pathname + at.search) === 'disallowed') {
+                    complete = false
+                    continue
+                  }
+                  if (pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs))
+                  const one = await get(fetcher, more)
+                  if (one.status === 403 || one.status === 429) {
+                    stoppedBy = `the site answered ${one.status} on ${more}: reading stopped`
+                    refusedWith = one.status
+                    complete = false
+                    break
+                  }
+                  if (one.status !== null && one.status >= 200 && one.status < 300) {
+                    for (const p of eventPagesFromListPage(one.body, more, rule)) if (!pages.includes(p)) pages.push(p)
+                  } else complete = false
+                }
+              }
               if (pages.length > pageCap) complete = false
-              for (const url of pages.slice(0, pageCap)) {
+              for (const url of stoppedBy ? [] : pages.slice(0, pageCap)) {
                 if (Date.now() >= deadline) {
                   complete = false
                   break
@@ -486,14 +557,15 @@ export async function runCollection(
                source in a guide's city, under no other rule, publishes its checked nights at the venues held there. A
                failed venue read publishes nothing by the rule; every night then waits for a person, as before. */
             let captureVenues: readonly string[] | null = null
-            if (underCaptureRule(source) && store.knownVenueNames) {
+            if ((underCaptureRule(source) || underHeldVenueRule(source)) && store.knownVenueNames) {
               try {
                 captureVenues = await store.knownVenueNames(source.citySlug)
               } catch (err) {
                 console.error('[collection] the capture rule could not read its venues:', err instanceof Error ? err.message : err)
               }
             }
-            let captureDecided = 0
+            /* This source's share of the run's time for the rule's nights (captureShareEnds), never a fixed count. */
+            const shareEnds = captureShareEnds(Date.now(), deadline, due.length - i)
             found = plans.length
             /* Before stillNew drops the re-finds whose links are already held: a re-find is exactly what confirms. */
             const confirmations = seriesConfirmations(plans, known)
@@ -563,16 +635,25 @@ export async function runCollection(
                  13 November 2026), judged by exactly the same holds. */
               let ruleSource: HuntSource | null = source.hunt ?? source.ownProgramme ?? null
               let captureVenue: string | null = null
-              if (!ruleSource && captureVenues && plan.kind === 'new' && underCaptureRule(source)) {
-                const decision = captureDecision(plan.event, source, captureVenues)
+              let deferred = false
+              /* Lawal's 'EL found events: b' (5 December 2026): a programme's or the hunt's night at a venue its list does
+                 not name is judged by the capture rule's checks at the venues held in its city, never left to wait unsaid. */
+              const heldVenueFallback = ruleSource !== null && plan.kind === 'new' && huntVenue(ruleSource, plan.event.venueName) === null && underHeldVenueRule(source)
+              if (captureVenues && plan.kind === 'new' && ((!ruleSource && underCaptureRule(source)) || heldVenueFallback)) {
+                const decision = captureDecision(plan.event, source as Parameters<typeof captureDecision>[1], captureVenues)
                 if ('holds' in decision) {
                   reasons.push(...decision.holds)
                   confidence = 'low'
-                } else if (captureDecided < CAPTURE_RULE_PER_RUN && Date.now() < deadline) {
-                  /* At most CAPTURE_RULE_PER_RUN a source a run: each asks its ticket link first, inside the run's budget;
-                     the rest wait for the next runs, which decide them the same way (publishHuntNight's promote). */
+                  if (heldVenueFallback) ruleSource = null
+                } else if (Date.now() < shareEnds) {
+                  /* While this source's share of the run's time lasts: each asks its ticket link first; the rest wait for
+                     the next runs, which decide them the same way (publishHuntNight's promote). */
                   ruleSource = decision.rule
                   captureVenue = decision.venue
+                } else if (heldVenueFallback) {
+                  /* Past this run's share: decided the same way by the next run, so it waits with nothing said against it. */
+                  ruleSource = null
+                  deferred = true
                 }
               }
               const huntAt =
@@ -584,15 +665,25 @@ export async function runCollection(
                 !likelyDuplicate(plan.event, known, ruleSource.citySlug, (iso) => platformDay(new Date(iso)))
                   ? (captureVenue ?? huntVenue(ruleSource, plan.event.venueName))
                   : null
+              /* EVERY WAIT SAYS WHY (production, 5 December 2026: 144 high confidence nights waited for a person with no
+                 reason). A rule source's new night the rule does not publish carries the hold that kept it. */
+              if (huntAt === null && !deferred && plan.kind === 'new' && (source.hunt || source.ownProgramme) && reasons.length === 0) {
+                const why = ruleRefusalOf(plan.event, ruleSource, known)
+                if (why) {
+                  reasons.push(why)
+                  confidence = 'low'
+                }
+              }
               /* ONE PUBLICATION GATE (car 46; LAW 19 section 4; the independent review's gate gap): a hunt night is listed by
                  the rule only at high confidence, through its candidate row, the way the database's own check
                  (listing_candidates_decided_by) allows; anything less lands for a person, with its reasons. The direct
                  publish of car 44b, with no candidate row, no audit and no plausibility check, is gone. */
-              let byRule = acceptedByRule(source, plan, confidence) || (huntAt !== null && confidence === 'high')
-              if (captureVenue && byRule) captureDecided += 1
+              let byRule = acceptedByRule(source, plan, confidence) || (huntAt !== null && confidence === 'high') || linksByRule(source, plan, confidence)
               /* LAW 19 SECTION 4.2, RULE (5): a night a rule would publish is first asked whether its ticket link reaches the
-                 seller. A 404 or 410 holds it for a person (link_unreached); robots barring the link, or no answer, does not. */
-              if (byRule && plan.kind === 'new' && plan.event.links[0] && (await linkUnreached(fetcher, plan.event.links[0].url, robotsByOrigin, pauseMs))) {
+                 seller. A 404 or 410 holds it for a person (link_unreached); robots barring the link, or no answer, does not.
+                 A link a rule source adds to a listed night (linksByRule) is asked the same. */
+              const asksLink = plan.kind === 'new' || (plan.kind === 'adds_links' && linksByRule(source, plan, confidence))
+              if (byRule && asksLink && plan.event.links[0] && (await linkUnreached(fetcher, plan.event.links[0].url, robotsByOrigin, pauseMs))) {
                 reasons.push('link_unreached')
                 confidence = 'low'
                 byRule = false
@@ -644,6 +735,26 @@ export async function runCollection(
               /* Car 44b: a night that waited for a person from before the hunt, decided by the hunt's rule now, is listed. It
                  counts as landed too: the run log holds queued + accepted_by_rule <= landed (listing_source_runs_counts_add_up),
                  and production refused GMHBA's run row on 5 November 2026 when it did not (car 44c). */
+              /* A link a rule source gave before linksByRule, waiting for a person since: its links were added above, so its
+                 waiting row is decided by the rule now, as a hunt night's is (Lawal's 'EL found events: b'). */
+              if (!isNew && byRule && plan.kind === 'adds_links' && store.acceptWaitingLinks) {
+                try {
+                  promoted = await store.acceptWaitingLinks(row)
+                } catch (err) {
+                  unpublished.push(err instanceof Error ? err.message : String(err))
+                }
+              }
+              /* TODAY'S JUDGEMENT ON A NIGHT STILL WAITING (master order item 4, 5 December 2026: production's 412 library nights
+                 waited under the reasons of the day each was first found, 'Toddler time' still 'no_category' long after the
+                 word 'toddler' was added). A row a person has not decided carries what this read judged, so the queue says
+                 why each night waits today. A person's decision and a rule's are never touched (rejudgeWaiting). */
+              if (!isNew && !byRule && !promoted && store.rejudgeWaiting) {
+                try {
+                  await store.rejudgeWaiting(row)
+                } catch (err) {
+                  console.error('[collection] a waiting night could not be judged again:', err instanceof Error ? err.message : err)
+                }
+              }
               if (!isNew) {
                 if (promoted) {
                   landed += 1

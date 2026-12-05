@@ -24,6 +24,7 @@ import {
   type CapturePlacement,
 } from '@/lib/consent/capture-placement-math'
 import { moveCaptureAskAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -315,12 +316,11 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
                 className="mt-1 h-11 w-full min-w-[18rem] rounded-lg border border-[var(--admin-line)] bg-[var(--admin-tint)] px-3 text-sm text-[var(--admin-ink)] placeholder:text-[var(--admin-muted)] focus:border-[var(--brand-accent)] focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
+            <PendingButton pending="Moving"
               className="inline-flex h-11 items-center rounded-lg bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[#0A1628] transition-opacity hover:opacity-90"
             >
               Move the question
-            </button>
+            </PendingButton>
           </form>
           <p className="mt-3 text-xs text-[var(--admin-muted)]">
             Appending a decision, never editing one. The rule is a fall of more than

@@ -12,6 +12,7 @@ import { AdminToast } from '@/components/admin/ui/admin-toast'
 import { PageHeader, SECONDARY } from '@/components/admin/ui/admin-kit'
 import { SUBMISSION_REFUSALS } from './reasons'
 import { dayTime } from '@/lib/dates/admin-dates'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -134,12 +135,11 @@ export default async function AdminSubmissionsPage({ searchParams }: { searchPar
                 <div className="flex flex-col gap-2 md:w-48">
                   <form action={acceptSubmissionAction}>
                     <input type="hidden" name="id" value={s.id} />
-                    <button
-                      type="submit"
+                    <PendingButton pending="Publishing"
                       className={`${CONTROL} w-full justify-center rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:border-emerald-300/60`}
                     >
                       Publish now
-                    </button>
+                    </PendingButton>
                   </form>
                   <form action={refuseSubmissionAction} className="flex flex-col gap-2">
                     <input type="hidden" name="id" value={s.id} />
@@ -158,12 +158,11 @@ export default async function AdminSubmissionsPage({ searchParams }: { searchPar
                         </option>
                       ))}
                     </select>
-                    <button
-                      type="submit"
+                    <PendingButton pending="Refusing"
                       className={`${CONTROL} w-full justify-center rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint-strong)] px-3 py-2 text-xs font-medium text-[var(--admin-ink)] transition hover:border-amber-300/40 hover:text-amber-800`}
                     >
                       Refuse
-                    </button>
+                    </PendingButton>
                   </form>
                 </div>
               </div>
