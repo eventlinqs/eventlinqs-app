@@ -191,7 +191,7 @@ type Conversation = {
 }
 function standardDb(
   mode: string,
-  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[] } = {},
+  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string } = {},
 ) {
   return fakeDb((call, shape) => {
     const has = (k: string, v?: unknown) => call.filters.some(([fk, fv]) => fk === k && (v === undefined || fv === v))
@@ -213,7 +213,21 @@ function standardDb(
     if (call.table === 'rpc:outreach_close_stuck_sends') return { data: 0, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select' && call.filters.some(([k, v]) => k === 'eq:state' && v === 'queued')) return { data: opts.queued ?? QUEUED, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select') return { data: [], error: null }
-    if (call.table === 'organiser_contacts' && call.op === 'select') return { data: { id: 'c-ok', organiser_id: 'o1', address: opts.address ?? 'sam@eventlinqs.com', unsubscribe_token: TOKEN, basis: 'conspicuous_publication', stated_address: opts.stated ?? null }, error: null }
+    if (call.table === 'organiser_contacts' && call.op === 'select')
+      return {
+        data: {
+          id: 'c-ok',
+          organiser_id: 'o1',
+          address: opts.address ?? 'sam@eventlinqs.com',
+          unsubscribe_token: TOKEN,
+          basis: 'conspicuous_publication',
+          stated_address: opts.stated ?? null,
+          published_on_url: opts.pageUrl ?? null,
+          organisers: { website_url: opts.website ?? null },
+        },
+        error: null,
+      }
+    if (call.table === 'organiser_contacts' && call.op === 'update') return { data: null, error: null }
     if (call.table === 'organiser_venues') return { data: [], error: null }
     // The contact policy's reads (src/lib/outreach/contact-policy.ts): an organiser with no account, nothing heard back,
     // no address suppressed, nothing bounced.
@@ -547,5 +561,80 @@ describe('its words, read again at send time', () => {
     const r = await runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: null })
     expect(r.sent).toEqual(['q-v2'])
     expect(r.refused).toEqual([])
+  })
+})
+
+// THE PAGE, READ AGAIN AT THE MINUTE IT WOULD LEAVE (the organiser acquisition order of 5 December 2026, A1;
+// src/lib/outreach/send-recheck.ts): on a live send to an outside address, an unasked letter goes only while the page its
+// address was cleared on still carries the basis. Live mode through a stand in Graph; the page through a stand in fetcher.
+describe('the page read again at send (A1)', () => {
+  const cfg: GraphConfig = { tenantId: 't', clientId: 'c', clientSecret: 's', mailbox: 'hello@eventlinqs.com' }
+  const PAGE = 'https://venue.example/contact'
+  const ROBOTS = 'https://venue.example/robots.txt'
+  const ALLOW = { status: 200, body: 'User-agent: *\nAllow: /' }
+  beforeEach(() => forgetGraphToken())
+  const graphOf = (sent: string[]) => async (url: string, init?: RequestInit) => {
+    if (url.includes('/token')) return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3599 }))
+    sent.push(String(init?.body ?? ''))
+    return new Response('', { status: 202 })
+  }
+  const pagesOf = (pages: Record<string, { status: number; body: string } | 'no answer'>, asked: string[]) =>
+    (async (url: string) => {
+      asked.push(url)
+      const p = pages[url]
+      if (!p || p === 'no answer') throw new Error('no answer')
+      return { status: p.status, text: async () => p.body }
+    }) as never
+  const live = (pages: Record<string, { status: number; body: string } | 'no answer'>, opts: { receivedAt?: string; queued?: unknown[] } = {}) => {
+    const { db, calls } = standardDb('live', { queued: [QUEUED[0]], address: 'sam@venue.example', pageUrl: PAGE, website: 'https://venue.example', ...opts })
+    const sent: string[] = []
+    const asked: string[] = []
+    const run = () =>
+      runOutreachSender(db, { now: THURSDAY_7_MELBOURNE, origin: 'https://www.eventlinqs.com.au', graph: cfg, fetchImpl: graphOf(sent), pageFetcher: pagesOf(pages, asked), pagePauseMs: 0 })
+    return { calls, sent, asked, run }
+  }
+
+  test('the page still publishes the address with no statement against messages: the letter goes', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Bookings: sam@venue.example</p>' } })
+    const r = await t.run()
+    expect(t.asked).toEqual([ROBOTS, PAGE])
+    expect(r.sent).toEqual(['q-ok'])
+    expect(t.sent).toHaveLength(1)
+  })
+
+  test('the page now says "no unsolicited emails": the letter is voided with the words quoted, the address unticked, nothing sent', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Bookings: sam@venue.example. No unsolicited emails please.</p>' } })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(t.sent).toHaveLength(0)
+    const why = 'its page was read again at send and no longer carries the basis: a statement against messages on its page: "No unsolicited"'
+    expect(r.refused).toEqual([{ id: 'q-ok', reason: why }])
+    const voided = t.calls.find((c) => c.table === 'outreach_touches' && c.op === 'update' && (c.payload as { state?: string }).state === 'void')
+    expect(voided?.payload).toEqual({ state: 'void', void_reason: why })
+    const untick = t.calls.find((c) => c.table === 'organiser_contacts' && c.op === 'update')
+    expect(untick?.payload).toEqual({ no_marketing_statement_checked: false, engine_check_note: why, engine_checked_on: '2026-10-29' })
+    expect(t.calls.some((c) => c.op === 'update' && (c.payload as { state?: string }).state === 'sending')).toBe(false)
+  })
+
+  test('the page no longer publishes the address: voided, nothing sent', async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Write to us at events@venue.example</p>' } })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(r.refused[0].reason).toContain('its page no longer publishes the address')
+  })
+
+  test('the page could not be read this minute: the letter stays queued, nothing voided, nothing sent', async () => {
+    const t = live({ [ROBOTS]: 'no answer' })
+    const r = await t.run()
+    expect(r.sent).toEqual([])
+    expect(r.refused).toEqual([{ id: 'q-ok', reason: 'its page could not be read again: robots.txt answered nothing: not read; not sent on a guess' }])
+    expect(t.calls.some((c) => c.op === 'update')).toBe(false)
+  })
+
+  test('an answer to their own message is not asked about the page', async () => {
+    const t = live({}, { receivedAt: '2026-10-28T18:00:00Z', queued: [{ ...QUEUED[0], in_reply_to: '<theirs@venue.example>' }] })
+    const r = await t.run()
+    expect(t.asked).toEqual([])
+    expect(r.sent).toEqual(['q-ok'])
   })
 })
