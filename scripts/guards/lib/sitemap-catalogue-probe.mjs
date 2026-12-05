@@ -176,7 +176,7 @@ async function main() {
     return
   }
   const rawVenues = await readAll(
-    `events?select=venue_name&${PUBLIC_EVENT_QUERY}&venue_name=not.is.null&order=venue_name.asc`,
+    `events?select=venue_name,start_date,end_date,timezone&${PUBLIC_EVENT_QUERY}&venue_name=not.is.null&order=venue_name.asc`,
     { cap: 5000, what: 'the venue names on published events' },
   )
   if (rawVenues.error) {
@@ -270,6 +270,8 @@ async function main() {
 
   const expectedVenues = new Set()
   for (const row of rawVenues.rows) {
+    // Only venues of nights still listed, as readVenueCatalogue names them (EL COMPLETION, 5 December 2026).
+    if (typeof row.start_date !== 'string' || !isStillListed(row, now)) continue
     const name = typeof row.venue_name === 'string' ? row.venue_name.trim() : ''
     if (!name) continue
     const handle = venueSlugify(name)
