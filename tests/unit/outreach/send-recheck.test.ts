@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { changedPageWords, pageAtSend } from '@/lib/outreach/send-recheck'
+import { UNCHECKED_WORDS, changedPageWords, pageAtSend } from '@/lib/outreach/send-recheck'
 
 /*
  * THE PAGE IS READ AGAIN AT THE MINUTE A LETTER WOULD LEAVE (the organiser acquisition order of 5 December 2026, A1, on
@@ -9,7 +9,7 @@ import { changedPageWords, pageAtSend } from '@/lib/outreach/send-recheck'
  * changed page held; a proved address passes. Stand in database row and fetcher, the real rules.
  */
 
-type Row = { basis: string | null; address: string; published_on_url: string | null; website: string | null }
+type Row = { basis: string | null; address: string; published_on_url: string | null; website: string | null; page_checked_by?: string | null }
 const dbOf = (row: Row | null) =>
   ({
     from: () => {
@@ -17,7 +17,9 @@ const dbOf = (row: Row | null) =>
         select: () => b,
         eq: () => b,
         maybeSingle: async () => ({
-          data: row ? { id: 'c1', organiser_id: 'o1', address: row.address, basis: row.basis, published_on_url: row.published_on_url, organisers: { website_url: row.website } } : null,
+          data: row
+            ? { id: 'c1', organiser_id: 'o1', address: row.address, basis: row.basis, published_on_url: row.published_on_url, page_checked_by: row.page_checked_by === undefined ? 'engine' : row.page_checked_by, organisers: { website_url: row.website } }
+            : null,
           error: null,
         }),
       }
@@ -70,6 +72,18 @@ describe('pageAtSend', () => {
     expect(await pageAtSend(dbOf(OWN), fetcherOf({ [ROBOTS]: { status: 503, body: '' } }), 'c1', 0)).toEqual({ state: 'unread', why: 'robots.txt answered 503: not read' })
     expect(await pageAtSend(dbOf(OWN), fetcherOf({ [ROBOTS]: ALLOW, [PAGE]: { status: 500, body: '' } }), 'c1', 0)).toEqual({ state: 'unread', why: 'the page answered 500' })
     expect(await pageAtSend(dbOf(OWN), fetcherOf({}), 'c1', 0)).toEqual({ state: 'unread', why: 'robots.txt answered nothing: not read' })
+  })
+
+  // Lawal's 19:42 (1) of 5 December 2026: "The engine's own recorded check against Spam Act 2003 Schedule 2 clause 4, per
+  // address, automatically". A person's tick alone sends nothing; the page is not even read until the engine has checked it.
+  it("an address only a person ticked is unchecked, whatever its page says, and nothing is fetched", async () => {
+    const asked: string[] = []
+    const html = '<p>Bookings: bookings@thevenue.com.au</p>'
+    for (const by of [null, 'person']) {
+      const got = await pageAtSend(dbOf({ ...OWN, page_checked_by: by }), fetcherOf({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: html } }, asked), 'c1', 0)
+      expect(got).toEqual({ state: 'unchecked', why: UNCHECKED_WORDS })
+    }
+    expect(asked).toEqual([])
   })
 
   it('an address on express consent is not asked about any page, and nothing is fetched', async () => {
