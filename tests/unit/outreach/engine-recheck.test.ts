@@ -86,7 +86,15 @@ describe('the engine refuses what it cannot clear, with the exact reason, and re
     const html = '<p>info@someoneelse.com.au</p>'
     expect(recheckRefusal(contact({ address: 'info@someoneelse.com.au' }), html)).toBe("another organisation's domain (someoneelse.com.au), not theirs")
     expect(recheckRefusal(contact(), html)).toBe('its page no longer publishes the address')
-    expect(recheckRefusal(contact({ inGuideCity: false }), '<p>bookings@thevenue.com.au</p>')).toBe('no road places the organiser in a guide city yet')
+    expect(recheckRefusal(contact({ inGuideCity: false }), '<p>bookings@thevenue.com.au</p>')).toBe('no road places the organiser in a city, and no page on record shows the events it runs')
+  })
+
+  it("row 90 (Lawal's 23:55: city is optional): no city on record is cleared on the events page it was found on; a known city outside the four is not", () => {
+    const html = '<p>bookings@thevenue.com.au</p>'
+    expect(recheckRefusal(contact({ inGuideCity: false, cityKnown: false, eventsSeenOn: 'https://beat.com.au/gig-guide/the-venue' }), html)).toBeNull()
+    expect(recheckRefusal(contact({ inGuideCity: false, cityKnown: false, eventsSeenOn: null }), html)).toBe('no road places the organiser in a city, and no page on record shows the events it runs')
+    expect(recheckRefusal(contact({ inGuideCity: false, cityKnown: false, eventsSeenOn: 'http://beat.com.au/gig-guide' }), html)).toBe('no road places the organiser in a city, and no page on record shows the events it runs')
+    expect(recheckRefusal(contact({ inGuideCity: false, cityKnown: true, eventsSeenOn: 'https://beat.com.au/gig-guide/the-venue' }), html)).toBe('its city is outside the four guide cities the general letter serves')
   })
 
   it("one contact's failed read is its own outcome, and the next contact is still cleared", async () => {
