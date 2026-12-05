@@ -25,6 +25,7 @@
  */
 
 import { PLATFORM_ENTITY } from '@/lib/legal/platform-entity'
+import { templateForFields } from './letter-fields'
 
 export type MessageChannel = 'email' | 'dm'
 export type MessagePurpose = 'cadence' | 'relationship' | 'reply'
@@ -179,8 +180,9 @@ export function renderTemplate(template: TemplateRow, fields: Record<string, str
   all.unsubscribe = unsubscribeUrl ? unsubscribeLine(unsubscribeUrl) : null
   // A template that writes its own unsubscribe line (acq_first v1) names only the address: '[unsubscribe link]'.
   all['unsubscribe link'] = unsubscribeUrl
-  const subject = template.subject ? fillTemplate(template.subject, all) : null
-  const { content, closing } = splitClosing(fillTemplate(template.body, all))
+  // An optional field with no value takes its own words out of the letter, never holds it (./letter-fields.ts, row 90).
+  const subject = template.subject ? fillTemplate(templateForFields(template.subject, all).text, all) : null
+  const { content, closing } = splitClosing(fillTemplate(templateForFields(template.body, all).text, all))
   const draft: Draft = { channel: template.channel, purpose: template.purpose, step: template.step, subject, content, closing }
   return { ...draft, body: composeBody(draft), heldBecause: ruleFailures(draft) }
 }

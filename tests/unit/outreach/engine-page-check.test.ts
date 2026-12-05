@@ -74,6 +74,27 @@ describe('the engine check', () => {
     expect(calls.indexOf(save!)).toBeLessThan(calls.indexOf(tick!))
   })
 
+  it("row 90 (Lawal's 23:55: city is optional): with no city on record, relevance rests on the https page it was found running events on, and the verdict says so", async () => {
+    const seen = 'https://beat.com.au/gig-guide/bp-proof-nights'
+    const { db, calls } = fakeDb()
+    expect(await engineCheck(db, { ...R, inGuideCity: false, eventsSeenOn: seen })).toBe('checked')
+    const save = calls.find((c) => c.table === 'organiser_page_checks' && c.op === 'insert')
+    expect((save?.payload as { verdict: Record<string, unknown> }).verdict).toEqual({
+      address_on_own_site: true,
+      no_statement_against_messages: true,
+      runs_events: true,
+      events_seen_on: seen,
+      city: null,
+      address_kind: 'own domain',
+      quote: 'Email events@bp-proof-nights.com.au for bookings',
+    })
+    for (const bad of [null, '', 'http://beat.com.au/gig-guide', 'not a page']) {
+      const other = fakeDb()
+      expect(await engineCheck(other.db, { ...R, inGuideCity: false, eventsSeenOn: bad })).toBe('left')
+      expect(other.calls.filter((c) => c.op !== 'select')).toEqual([])
+    }
+  })
+
   it('any doubt leaves the address unticked: outside a guide city, no page, not https, a copy refused, the contact unread', async () => {
     for (const r of [{ ...R, inGuideCity: false }, { ...R, pageHtml: undefined }, { ...R, pageUrl: 'http://bp-proof-nights.com.au/' }]) {
       const { db, calls } = fakeDb()

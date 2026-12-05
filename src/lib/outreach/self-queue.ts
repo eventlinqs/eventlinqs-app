@@ -6,6 +6,7 @@ import { readTouchVoice } from './daily-queue'
 import { dayAndMinuteIn, DEFAULT_SEND_WINDOW, inBusinessHours, recipientZone, sendWindowOf, type SendWindow } from './sender'
 import { mailboxFor } from './addresses'
 import { answerAt, answerClassOf } from './answer-timing'
+import { approvedForms } from './letter-fields'
 import letters from './letter-approvals.generated.json'
 import standing from './standing-approvals.generated.json'
 import { readVoicePolicy, voiceProblems, type VoicePolicy } from './voice-gate'
@@ -187,25 +188,44 @@ export function standingClear(
   if (!entry.on) return { cleared: false, reason: `the standing approval for ${named} is off: it is switched on only with Lawal's own words quoted` }
   if (!String(entry.words ?? '').trim()) return { cleared: false, reason: `the standing approval for ${named} carries no words of Lawal's` }
   if (entry.policy_version !== policyVersion) return { cleared: false, reason: 'the voice policy changed since the standing approval: Lawal approves again' }
-  const values = new Map<string, string>()
-  for (const [part, text] of [['subject', entry.subject ?? ''], ['body', entry.body ?? '']] as const) {
-    const made = templatePattern(text)
-    if (!made) return { cleared: false, reason: `${named} names a field this check cannot judge` }
-    const got = made.pattern.exec(part === 'subject' ? msg.subject : msg.body)
-    if (!got) return { cleared: false, reason: `the letter's ${part} is not ${named} with only its fields filled` }
-    for (const [i, name] of made.names.entries()) {
-      const v = got.groups?.[`f${i}`] ?? ''
-      const before = values.get(name)
-      if (before === undefined) values.set(name, v)
-      else if (before !== v) return { cleared: false, reason: `the field '${name}' is filled two ways` }
+  // The approved text whole, or without an optional field's own words (./letter-fields.ts, row 90; gateway.py in step):
+  // the first form the letter is, with only its fields filled, decides; when it is none, the whole text's reason is said.
+  const matchForm = (form: { subject: string; body: string }): { values: Map<string, string> } | { reason: string } => {
+    const values = new Map<string, string>()
+    for (const [part, text] of [['subject', form.subject], ['body', form.body]] as const) {
+      const made = templatePattern(text)
+      if (!made) return { reason: `${named} names a field this check cannot judge` }
+      const got = made.pattern.exec(part === 'subject' ? msg.subject : msg.body)
+      if (!got) return { reason: `the letter's ${part} is not ${named} with only its fields filled` }
+      for (const [i, name] of made.names.entries()) {
+        const v = got.groups?.[`f${i}`] ?? ''
+        const before = values.get(name)
+        if (before === undefined) values.set(name, v)
+        else if (before !== v) return { reason: `the field '${name}' is filled two ways` }
+      }
     }
+    return { values }
   }
+  const forms = approvedForms(entry.subject ?? '', entry.body ?? '')
+  let matched: { values: Map<string, string>; without: string | null } | null = null
+  let firstReason = ''
+  for (const form of forms) {
+    const m = matchForm(form)
+    if ('values' in m) {
+      matched = { values: m.values, without: form.without }
+      break
+    }
+    if (!firstReason) firstReason = m.reason
+  }
+  if (!matched) return { cleared: false, reason: firstReason }
+  const values = matched.values
   const city = values.get('city')
   const slug = values.get('city slug')
   if (city !== undefined && slug !== undefined && slug !== city.toLowerCase().replace(/ /g, '-')) {
     return { cleared: false, reason: "the guide link is not the letter's own city" }
   }
-  return { cleared: true, reason: `standing approval of ${named}: '${entry.words.trim().slice(0, 160)}'` }
+  const form = matched.without ? `, without its ${matched.without} (an optional field: Lawal's 23:55 of 5 December 2026)` : ''
+  return { cleared: true, reason: `standing approval of ${named}${form}: '${entry.words.trim().slice(0, 160)}'` }
 }
 
 /** The next moment the sending window is open in the zone, from now (law 42: from today, never a day before; law 44). */
