@@ -1,0 +1,60 @@
+name: heavy drives
+
+# Lawal's order of 5 December 2026, 11:53 Melbourne: "run every heavy job on GitHub now, fastest route". The pre-push
+# gate's served-build drives (indexing, route-sweep, checkout-viewport) need a production build of the tree served with
+# the TEST project's keys. The laptop cannot build this tree at the master order's 2048 MB heap: next build's type step
+# ended at 12:43 and 13:13 on 5 December with "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed
+# - JavaScript heap out of memory". So a push to heavy/drives-* (the exact tree a window qualifies, never main, never a
+# pull request) builds and drives it here, through the gate itself (scripts/ops/pre-push-gate.mjs --only <step>, the
+# same steps the laptop runs), driven by scripts/verify/ci-drives.mjs, which takes the TEST service key from the
+# Management API with the token CI already holds for the migrate job and masks it before anything prints. The gate's
+# Lighthouse step stands down while main requires the Lighthouse CI check, so it is not run here. Vercel builds no
+# heavy/* branch (vercel.json git.deploymentEnabled).
+on:
+  push:
+    branches: ['heavy/drives-*']
+
+concurrency:
+  group: drives-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drives:
+    name: heavy · the build, then the indexing, route and checkout drives on TEST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.CI_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.CI_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.CI_STRIPE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.CI_GOOGLE_MAPS_API_KEY }}
+      NEXT_PUBLIC_SITE_URL: https://www.eventlinqs.com.au
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: prj_YIHLHcjuQfg4RmtNt7JekkcTVznJ
+      VERCEL_ORG_ID: team_yPo8T18zSl5VczJfWIIrNqly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: The build, then the drives, through the gate
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/verify/ci-drives.mjs
