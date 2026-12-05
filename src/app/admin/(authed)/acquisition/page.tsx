@@ -18,6 +18,7 @@ import { PipelineBoardView } from './pipeline-board-view'
 import { PilotSection } from './pilot-section'
 import { readVoicePolicy } from '@/lib/outreach/voice-gate'
 import { ADMIN_CELL, ADMIN_CELL_LABEL, ADMIN_CELL_NAME, ADMIN_ROW, ADMIN_ROW_CONTROL, ADMIN_TABLE, ADMIN_TABLE_WRAP, ADMIN_TBODY, ADMIN_THEAD } from '@/components/admin/table-card'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 /**
  * THE ORGANISER PIPELINE, IN ADMIN (window 6, 30 October 2026; the growth blueprint's rulings 3, 4 and 5). Every
@@ -147,9 +148,9 @@ export default async function AdminAcquisitionPage({ searchParams }: { searchPar
                       <input type="checkbox" name="checked" required className="h-5 w-5 shrink-0" />
                       I opened each of these pages and none says anything against messages.
                     </label>
-                    <button type="submit" className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]">
+                    <PendingButton pending="Sending" className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]">
                       Send all cleared ({c.today.filter((t) => t.step === 1 && notReady(t).length === 0).length})
-                    </button>
+                    </PendingButton>
                     <p className="w-full text-xs text-[var(--admin-muted)]">One at a time, one every 20 seconds, each checked again at its own moment; every answer is shown here.</p>
                   </form>
                 ) : null}

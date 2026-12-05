@@ -1,7 +1,7 @@
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { claimPublishLease, deploymentOf, HOURLY_FLAG, isHourRun, recordPublishRun, releasePublishLease } from '@/lib/social/publish-run'
 import { socialPhaseAt } from '@/lib/ops/timetable'
-import { approvalsNeeded, approvalsNeededWords, planCheckWords } from '@/lib/ops/plan-check'
+import { approvalsNeeded, approvalsNeededWords, heldForADecision, heldForADecisionWords, planCheckWords } from '@/lib/ops/plan-check'
 import { dayVerdict, readNightsAhead, readRemindersDue, readTodaySchedule } from '@/lib/social/published-check'
 
 /** The hour of the daily published check (M6, item 6): 21:00 in Melbourne. */
@@ -501,13 +501,15 @@ async function handleGET(request: NextRequest) {
           const later = await db.from('social_piece_schedules').select('id', { count: 'exact', head: true }).eq('state', 'scheduled').gte('go_at', now.toISOString()).lt('go_at', tomorrow.toISOString())
           if (later.error) throw new Error(`the rest of the day's schedule could not be read: ${later.error.message}`)
           plan = planCheckWords(dry, later.count ?? 0)
-          // M4 (the PM's 12:18 of 27 November 2026): the pieces a person must approve, by name, on the row; at the 05:40
-          // schedule run, the one line to hello@ as well, so they are approved at /admin/social before 09:00.
+          // M4 (the PM's 12:18 of 27 November 2026): the pieces the policy did not approve, by name, on the row. The one line
+          // to hello@ at the 05:40 schedule run carries only the exceptions, the pieces no automatic correction acts on, never
+          // a routine request to approve before 9:00 (Lawal's command of 5 December 2026, 10:14, section 11).
           const needs = approvalsNeeded(dry)
+          const held = heldForADecision(dry)
           let mailed = ''
-          if (phase === 'schedule' && needs.length > 0) {
-            const line = `${approvalsNeededWords(needs)}. Approve them at ${getSiteUrl()}/admin/social before 9:00 am.`
-            mailed = await sendEmail({ to: PLATFORM_INBOX, subject: `${needs.length} social piece${needs.length === 1 ? '' : 's'} to approve before 9:00 am`, html: `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`, text: line, messageType: 'social_approvals_needed', recipientRole: 'platform_owner' })
+          if (phase === 'schedule' && held.length > 0) {
+            const line = `${heldForADecisionWords(held)}. Inspect them at ${getSiteUrl()}/admin/social.`
+            mailed = await sendEmail({ to: PLATFORM_INBOX, subject: `${held.length} social piece${held.length === 1 ? '' : 's'} held: no automatic correction`, html: `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`, text: line, messageType: 'social_approvals_needed', recipientRole: 'platform_owner' })
               .then((r) => `; emailed hello@ (${r.id})`)
               .catch((err: unknown) => `; the list to hello@ was not sent: ${err instanceof Error ? err.message : String(err)}`)
           }
@@ -535,10 +537,9 @@ async function handleGET(request: NextRequest) {
       try {
         const week = await readCampaign(db, now)
         const due = await readRemindersDue(db, (week?.pieces ?? []).filter((p) => p.state === 'drafted').map((p) => p.id), now)
-        if (due.length > 0) {
-          const line = `Still to approve at ${getSiteUrl()}/admin/social: ${due.join('; ')}. An unapproved piece is never published.`
-          await sendEmail({ to: PLATFORM_INBOX, subject: `${due.length} social piece${due.length === 1 ? '' : 's'} still to approve`, html: `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`, text: line, messageType: 'social_approvals_needed', recipientRole: 'platform_owner' })
-        }
+        // Said in the run's log, never emailed (Lawal's command of 5 December 2026, 10:14, section 11: no routine request
+        // to approve at the execution time); the exceptions reach hello@ once, at 05:40.
+        if (due.length > 0) console.log(`[cron/social-publish] unapproved with a slot near: ${due.join('; ')}`)
       } catch (err) {
         console.error('[cron/social-publish] the approval reminders could not run:', err instanceof Error ? err.message : err)
       }

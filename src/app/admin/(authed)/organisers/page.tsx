@@ -27,6 +27,7 @@ import {
   ADMIN_THEAD,
 } from '@/components/admin/table-card'
 import { organiserActionForm } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -256,7 +257,7 @@ function ActionForm({ row, action, returnTo }: { row: AdminOrganiserRow; action:
           </ConfirmSubmitButton>
         </>
       ) : (
-        <button type="submit" className={btnClass}>{label}</button>
+        <PendingButton pending="Applying" className={btnClass}>{label}</PendingButton>
       )}
     </form>
   )
