@@ -9,6 +9,7 @@ import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { offersOf, ordersQueue, reconcileAwaiting } from '@/lib/promotions/promotions'
 import { isFeatureEnabled } from '@/lib/flags/broadcast'
 import { markOrderDoneAction, setOfferPriceAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -98,9 +99,9 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
                     className={`mt-1 ${FIELD}`}
                   />
                 </label>
-                <button type="submit" className={BUTTON}>
+                <PendingButton pending="Saving the price" className={BUTTON}>
                   Save price
-                </button>
+                </PendingButton>
               </form>
             </li>
           ))}
@@ -132,9 +133,9 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
                   {o.status === 'paid' ? (
                     <form action={markOrderDoneAction}>
                       <input type="hidden" name="id" value={o.id} />
-                      <button type="submit" className={QUIET}>
+                      <PendingButton pending="Marking done" className={QUIET}>
                         Mark done
-                      </button>
+                      </PendingButton>
                     </form>
                   ) : null}
                 </div>

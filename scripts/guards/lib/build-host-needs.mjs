@@ -57,6 +57,10 @@ export const DECLARED = {
   'scripts/guards/launch-readiness-honest.mjs': {
     docs: 'scripts/verify/launch-readiness.mjs re-renders docs/verification/LAUNCH-READINESS.md from the adjudication and compares byte for byte, and checks the evidence each PASS row cites is still under docs/verification/launch-readiness. Both re-included; the fourth lost deployment.',
   },
+  'scripts/guards/lessons-register.mjs': {
+    git: 'asks git which paths a sparse checkout leaves out (ls-files -t), only when a path is missing, and then reads the register from the index; every window worktree runs sparse and leaves docs/engineering out. Where git cannot be read it says so in the shared sentence and takes nothing as sparse, so on the build host a missing path is judged by the upload determination alone.',
+    docs: 'judges docs/engineering/ENGINEERING-LESSONS-REGISTER.md, the repository copy of the lessons register (LAW 57, the founder of 5 December 2026: each repository carries the guard in its guard set and release checks). Re-included in .vercelignore; where the upload stripped it the guard says NOT JUDGED, and only a register deleted by a person fails.',
+  },
   'scripts/guards/machine-callers-reachable.mjs': {
     token: 'VERCEL_TOKEN or the Vercel CLI login, to read the project live firewall bypass rules. Clause 4 reports NOT JUDGED [no-token] rather than failing, so the build host says plainly that it cannot see.',
   },

@@ -92,3 +92,34 @@ describe('the fight words', () => {
     expect(classify({ title: 'Kickboxing class for beginners' }).primary).toBe('classes-workshops')
   })
 })
+
+/*
+ * THE LIBRARY SESSIONS (master order item 4, 5 December 2026): read on production that morning, Geelong Regional
+ * Libraries' nights ahead waited 'no_category' under their own names. Red on c7841aa6b for every title below but
+ * 'Toddler time'.
+ */
+describe('the library sessions', () => {
+  test.each([
+    ['Baby time', 'family'],
+    ['Preschool story time', 'family'],
+    ['Festive Story Time', 'family'],
+    ['Toddler time', 'family'],
+    ['Rhyme Time at Corio', 'family'],
+    ['English conversation group', 'community'],
+    ['Knitting and crochet social group', 'community'],
+    ['Board game afternoon', 'community'],
+    ['Book chat', 'community'],
+  ])('%s is %s', (title, category) => {
+    expect(classify({ title }).primary).toBe(category)
+  })
+
+  test('a service is still nothing matched, so it waits for a person', () => {
+    expect(classify({ title: 'Tech Help Drop In' }).primary).toBeNull()
+    expect(classify({ title: 'Justice of the Peace Document Signing Station' }).primary).toBeNull()
+  })
+
+  test('the earlier rules still win: a comedy book club is comedy, a kids yoga class a class', () => {
+    expect(classify({ title: 'Comedy Book Club' }).primary).toBe('comedy')
+    expect(classify({ title: 'Kids yoga class' }).primary).toBe('classes-workshops')
+  })
+})

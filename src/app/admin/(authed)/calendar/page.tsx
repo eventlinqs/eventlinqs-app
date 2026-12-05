@@ -257,7 +257,7 @@ async function JobsPanel({ day, now }: { day: string; now: Date }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-[var(--admin-soft)]">
-        {jobs.length} scheduled jobs: {by('Failed')} failed, {by('Partially completed')} partially completed, {by('Unverified')} unverified, {by('Passed')} passed, {by('Not yet due')} not yet due. Due runs are counted from each job&rsquo;s schedule up to now; a job is never called passed without its own recorded runs.
+        {jobs.length} scheduled jobs: {by('FAIL')} FAIL, {by('PARTIAL')} PARTIAL, {by('UNVERIFIED')} UNVERIFIED, {by('BLOCKED_EXTERNAL') + by('BLOCKED_AUTHORITY')} BLOCKED, {by('PASS')} PASS, {by('NO_ELIGIBLE_INPUT')} NO_ELIGIBLE_INPUT, {by('NOT_DUE')} NOT_DUE. Due runs are counted from each job&rsquo;s schedule up to now; a job is never called passed without its own recorded runs.
       </p>
       <JobsTable jobs={jobs} day={day} caption={`Every scheduled job on ${dayWords(day)}`} />
     </div>

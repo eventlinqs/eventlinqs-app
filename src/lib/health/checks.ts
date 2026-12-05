@@ -12,6 +12,7 @@ import { githubActionsNames } from '@/lib/env/manifest.mjs'
 import { mintOrderAccessToken, verifyOrderAccessToken } from '@/lib/orders/order-access'
 import { overallStatus as rollUp, type HealthResult, type Severity } from '@/lib/health/result'
 import { checkOrderAttribution } from '@/lib/health/attribution-check'
+import { checkMorningReport } from '@/lib/health/report-check'
 import { sharedRun } from '@/lib/health/shared-run'
 import { readBlotatoTargets } from '@/lib/social/blotato-targets'
 
@@ -747,6 +748,8 @@ export async function runAllChecks(opts?: { drill?: string }): Promise<HealthRes
     timed('social_destinations', () => checkSocialDestinations()),
     // Lawal's order (the CONTROLLER's 15:35 of 7 November 2026): every paid order records where its buyer came from.
     timed('order_attribution', () => checkOrderAttribution(createAdminClient())),
+    // The 08:00 report watched from outside itself (automation architecture, section 30; master order item 7).
+    timed('morning_report', () => checkMorningReport(createAdminClient())),
   ])
 
   if (!drill) return results

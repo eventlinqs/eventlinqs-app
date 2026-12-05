@@ -141,7 +141,6 @@ export async function createPlatformCharge(
     amount_cents: input.fees.total_cents,
     currency: input.fees.currency,
     customer_email: input.customerEmail,
-    idempotency_key: input.idempotencyKey,
     metadata: input.metadata,
     // PLATFORM charge: funds held in the platform balance. transfer_group links
     // this charge to the later organiser transfer. No Connect charge fields.

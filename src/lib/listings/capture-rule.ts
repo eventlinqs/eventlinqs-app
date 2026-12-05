@@ -29,8 +29,11 @@ import { fold, type HuntSource } from './headline-hunt'
  * by this rule at once, and its nights wait for a person (source_unverified). An open records canary (law 19 section
  * 7.4) still limits a source to its tenth.
  *
- * A run decides at most CAPTURE_RULE_PER_RUN nights by this rule per source, so a source with hundreds of waiting nights
- * never spends the run's budget on one source's link checks; the rest are decided by the next runs.
+ * A source decides nights by this rule while its share of the run's time lasts (captureShareEnds): the time left divided
+ * equally among the sources still to read, so a source with hundreds of waiting nights never spends another's time on
+ * its link checks, and the rest are decided by the next runs. It replaced a fixed 20 nights a source a run (master
+ * order of 5 December 2026, section 6: no fixed quotas): read on production that morning, 926 library nights had passed
+ * before anything decided them, while the run's own budget was the real limit.
  */
 
 /** The cities the guides serve and the rule may publish in (publishHuntNight's state is Victoria's). */
@@ -40,8 +43,14 @@ export type CaptureCity = (typeof CAPTURE_RULE_CITIES)[number]
 /** A listing's title limit (collect-store.ts publishHuntNight refuses a longer one). */
 export const LISTING_TITLE_MAX = 80
 
-/** At most this many nights per source are decided by the rule in one run (each asks its ticket link first). */
-export const CAPTURE_RULE_PER_RUN = 20
+/**
+ * Until when a source may decide nights by the rule (each asks its ticket link first): its equal share of the time left in
+ * the run, among the sources still to read, itself included. No deadline gives no limit. Pure.
+ */
+export function captureShareEnds(now: number, deadline: number, sourcesLeft: number): number {
+  if (!Number.isFinite(deadline)) return Infinity
+  return now + Math.max(0, deadline - now) / Math.max(1, sourcesLeft)
+}
 
 /** The checks a night published by the rule passed, as the Command Centre names them. */
 export const CAPTURE_RULE_CHECKS: readonly string[] = [
@@ -86,6 +95,22 @@ export function underCaptureRule(source: CaptureRuleSource): source is CaptureRu
     !source.partner &&
     !source.hunt &&
     !source.ownProgramme &&
+    (CAPTURE_RULE_CITIES as readonly string[]).includes(source.citySlug ?? '')
+  )
+}
+
+/**
+ * A venue's own programme or the hunt's page, whose night is at a venue its list does not name, is judged by this rule's
+ * checks at the venues EventLinqs holds in its city (Lawal's 'EL found events: b' of 5 December 2026, founder actions
+ * item 3: a high confidence night from a registered source publishes through the one gate; read on production that day,
+ * Geelong Arts Centre's Woodbin Theatre nights, a venue held in Geelong, waited for a person with no reason said).
+ * Verified, no partner's (the partner rule is its own), in a guide's city. Pure.
+ */
+export function underHeldVenueRule(source: CaptureRuleSource): source is CaptureRuleSource & { citySlug: CaptureCity } {
+  return (
+    source.verified &&
+    !source.partner &&
+    Boolean(source.hunt || source.ownProgramme) &&
     (CAPTURE_RULE_CITIES as readonly string[]).includes(source.citySlug ?? '')
   )
 }

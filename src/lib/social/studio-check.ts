@@ -101,6 +101,40 @@ export function checklistRows(checklist: unknown, slides: number): SlideCheck[] 
   return out
 }
 
+/** What a studio file may rest on and still be passed on its own evidence: the three kinds policyDrawnFiles passes. */
+const PASSED_RESTS_ON: ReadonlySet<string> = new Set(['own_design', 'city_photo', 'asset'])
+
+/**
+ * THE FILES A PASSED PHONE CHECK CLEARS FOR THE STANDING POLICY (Lawal's command of 5 December 2026, 10:14, section 7: a
+ * newly made creative is qualified by evidence on its rendered output, never held because its file is new: "Do not
+ * reproduce the static two-file validation failure"). Production, 4 and 5 December 2026: every studio piece was refused by
+ * the policy's static list of two files (store.ts POLICY_READ_FILES), so the 05:40 run emailed "3 need a person's approval"
+ * and the weekend carousel waited for a 9am press. A studio piece's full size files, each at the address the move stored
+ * it, are passed when its phone check has nothing to say (checkProblems: the ten items passed with what was seen, on every
+ * slide, photo rights and the facts read again against production among them, and a phone view of every slide) and each
+ * rests on our own design, the city's licensed photograph or a night's permitted photograph. An organiser's artwork, a
+ * file with no recorded address, or any slide the check does not pass passes nothing: the piece waits for a person, its
+ * reasons said. The intake's rights gate reads every permission again at approval and immediately before publishing. Pure.
+ */
+export function studioPassedFiles(input: {
+  readonly checklist: unknown
+  readonly uploads: readonly { readonly slide_no: number; readonly view: string | null; readonly moved_to: string | null; readonly rests_on: unknown }[]
+}): ReadonlySet<string> {
+  const full = input.uploads.filter((u) => (u.view ?? 'full') === 'full')
+  const slides = new Set(full.map((u) => u.slide_no)).size
+  const out = new Set<string>()
+  if (slides === 0) return out
+  const phone = new Set(input.uploads.filter((u) => u.view === 'phone').map((u) => u.slide_no))
+  if (checkProblems(input.checklist, slides, phone).length > 0) return out
+  for (const u of full) {
+    const kind = record(u.rests_on)?.kind
+    if (typeof kind !== 'string' || !PASSED_RESTS_ON.has(kind)) return new Set()
+    if (typeof u.moved_to !== 'string' || !u.moved_to.startsWith('https://')) return new Set()
+    out.add(u.moved_to)
+  }
+  return out
+}
+
 /** One line for the piece: passed, with its count, or not passed with every reason. Pure. */
 export function checkLine(problems: readonly string[], slides: number): string {
   return problems.length === 0
