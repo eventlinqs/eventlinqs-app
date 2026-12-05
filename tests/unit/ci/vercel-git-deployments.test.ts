@@ -40,9 +40,19 @@ describe('vercel.json git deployment control', () => {
   test('application branches are not disabled by the same block', () => {
     const cfg = readConfig()
     const enabled = cfg.git?.deploymentEnabled as Record<string, boolean>
-    // Only the log branch is named. Naming main or integration/launch here as
-    // false would silently stop production and preview deployments.
-    expect(Object.keys(enabled)).toEqual(['ops/session-log'])
+    // Only the log branch and the heavy verification branches are named. Naming
+    // main or integration/launch here as false would silently stop production and
+    // preview deployments. heavy/* (Lawal's order of 5 December 2026, 11:53: "run
+    // every heavy job on GitHub now") carries a window's exact tree to
+    // .github/workflows/heavy-run.yml only; Vercel builds none of it. The pattern
+    // is minimatch, per the page cited above.
+    expect(Object.keys(enabled).sort()).toEqual(['heavy/*', 'ops/session-log'])
+    expect(Object.values(enabled).every((v) => v === false)).toBe(true)
+    const applicationBranches = ['main', 'integration/launch', 'release/launch-line', 'fix/el-security-5dec-pr', 'feat/home-rebuild', 'train/ledger']
+    for (const key of Object.keys(enabled)) {
+      const literal = key.replace(/\*.*$/, '')
+      for (const b of applicationBranches) expect(b.startsWith(literal), `${key} would stop ${b}`).toBe(false)
+    }
   })
 
   test('the Sydney region and the cron fleet survived the edit', () => {
