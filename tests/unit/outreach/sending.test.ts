@@ -15,6 +15,7 @@ import {
   transportForMode,
 } from '@/lib/outreach/sender'
 import { HELLO_MAILBOX, LAWAL_MAILBOX } from '@/lib/outreach/addresses'
+import { UNCHECKED_WORDS } from '@/lib/outreach/send-recheck'
 
 /**
  * THE SENDING PATH (src/lib/outreach/mime.ts, graph.ts, sender.ts). The database's own refusals are proved on TEST in
@@ -191,7 +192,7 @@ type Conversation = {
 }
 function standardDb(
   mode: string,
-  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string; organisationReplies?: { contact_id: string; received_at: string; outcome?: string }[] } = {},
+  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[]; pageUrl?: string; website?: string; organisationReplies?: { contact_id: string; received_at: string; outcome?: string }[]; checkedBy?: string | null } = {},
 ) {
   return fakeDb((call, shape) => {
     const has = (k: string, v?: unknown) => call.filters.some(([fk, fv]) => fk === k && (v === undefined || fv === v))
@@ -225,6 +226,8 @@ function standardDb(
           basis: 'conspicuous_publication',
           stated_address: opts.stated ?? null,
           published_on_url: opts.pageUrl ?? null,
+          // Who cleared the address on its page: the engine, unless a case says otherwise (Lawal's 19:42 (1)).
+          page_checked_by: opts.checkedBy === undefined ? 'engine' : opts.checkedBy,
           organisers: { website_url: opts.website ?? null },
         },
         error: null,
@@ -587,7 +590,7 @@ describe('the page read again at send (A1)', () => {
       if (!p || p === 'no answer') throw new Error('no answer')
       return { status: p.status, text: async () => p.body }
     }) as never
-  const live = (pages: Record<string, { status: number; body: string } | 'no answer'>, opts: { receivedAt?: string; queued?: unknown[] } = {}) => {
+  const live = (pages: Record<string, { status: number; body: string } | 'no answer'>, opts: { receivedAt?: string; queued?: unknown[]; checkedBy?: string | null } = {}) => {
     const { db, calls } = standardDb('live', { queued: [QUEUED[0]], address: 'sam@venue.example', pageUrl: PAGE, website: 'https://venue.example', ...opts })
     const sent: string[] = []
     const asked: string[] = []
@@ -623,6 +626,18 @@ describe('the page read again at send (A1)', () => {
     const r = await t.run()
     expect(r.sent).toEqual([])
     expect(r.refused[0].reason).toContain('its page no longer publishes the address')
+  })
+
+  // Lawal's 19:42 (1) of 5 December 2026: "The engine's own recorded check against Spam Act 2003 Schedule 2 clause 4, per
+  // address, automatically". 60 addresses on production carried a person's tick and no engine check (21:42 that night).
+  test("an address only a person ticked: the letter stays queued until the engine's own check is recorded; nothing read, voided or sent", async () => {
+    const t = live({ [ROBOTS]: ALLOW, [PAGE]: { status: 200, body: '<p>Bookings: sam@venue.example</p>' } }, { checkedBy: null })
+    const r = await t.run()
+    expect(t.asked).toEqual([])
+    expect(r.sent).toEqual([])
+    expect(t.sent).toHaveLength(0)
+    expect(r.refused).toEqual([{ id: 'q-ok', reason: `${UNCHECKED_WORDS}; it stays queued` }])
+    expect(t.calls.some((c) => c.op === 'update')).toBe(false)
   })
 
   test('the page could not be read this minute: the letter stays queued, nothing voided, nothing sent', async () => {

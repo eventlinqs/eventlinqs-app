@@ -494,6 +494,12 @@ export async function runOutreachSender(
         report.refused.push({ id: t.id, reason: `its page could not be read again: ${page.why}; not sent on a guess` })
         continue
       }
+      // A person's tick alone sends nothing (Lawal's 19:42 (1) of 5 December 2026; ./send-recheck.ts UNCHECKED_WORDS): the
+      // letter stays queued, nothing voided, until the engine's own check of its address is recorded.
+      if (page.state === 'unchecked') {
+        report.refused.push({ id: t.id, reason: `${page.why}; it stays queued` })
+        continue
+      }
       if (page.state === 'changed') {
         const why = changedPageWords(page.why)
         await db.from('outreach_touches').update({ state: 'void', void_reason: why }).eq('id', t.id).eq('state', 'queued')
