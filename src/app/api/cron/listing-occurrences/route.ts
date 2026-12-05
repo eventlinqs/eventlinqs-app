@@ -9,6 +9,7 @@ import { notifyIndexNow } from '@/lib/seo/indexnow'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { reverifyNights } from '@/lib/listings/reverify-run'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { placementStore, placementWords, placeUnplacedVenues, VENUES_PLACED_PER_TURN } from '@/lib/geography/place-venues'
 
 export const dynamic = 'force-dynamic'
 
@@ -90,6 +91,24 @@ export async function GET(request: NextRequest) {
     // freshness tier is running out are read on their page (every night starting today between 03:00 and 06:00 Melbourne),
     // a disagreement held at once and its site's other nights read too (src/lib/listings/reverify-run.ts). A failure is
     // said and never fails the turn.
+    // VENUES PLACED BY THE PLATFORM (lessons register row 137, 6 December 2026): every venue not placed at its current
+    // point, whoever made or moved it, is placed in the ABS's own areas here, a few a turn (src/lib/geography/
+    // place-venues.ts), so a venue the engines enrol counts toward its city with no person's script. Rides this run, so no
+    // cron is added; it leaves the re-read below a minute and a half, and a failure is said and never fails the turn.
+    let placement = 'not this turn: too little of the function left'
+    if (Date.now() < started + RUN_BUDGET_MS - 120_000) {
+      try {
+        const placed = await placeUnplacedVenues(placementStore(createAdminClient()), fetch, {
+          now: new Date(),
+          deadline: started + RUN_BUDGET_MS - 90_000,
+          limit: VENUES_PLACED_PER_TURN,
+        })
+        placement = placementWords(placed)
+      } catch (error) {
+        placement = `the placement failed: ${error instanceof Error ? error.message : String(error)}`
+      }
+      console.log(`[cron/listing-occurrences] venues placed: ${placement}`)
+    }
     let reverify = 'not this turn: too little of the function left'
     if (Date.now() < started + RUN_BUDGET_MS - 30_000) {
       try {
@@ -124,7 +143,7 @@ export async function GET(request: NextRequest) {
       endedAt: new Date(),
       units: result.nights,
       result:
-        `${result.nights} nights, ${result.created} made, ${result.failed.length} failed; re-read: ${reverify}; IndexNow: ${indexNow}` +
+        `${result.nights} nights, ${result.created} made, ${result.failed.length} failed; venues placed: ${placement}; re-read: ${reverify}; IndexNow: ${indexNow}` +
         (result.failed.length > 0
           ? `; failed: ${result.failed.slice(0, 12).map((f) => `series ${f.seriesId} ${f.date ?? '(the night)'}: ${f.why.replace(/\s+/g, ' ').slice(0, 110)}`).join(' | ')}`
           : ''),
