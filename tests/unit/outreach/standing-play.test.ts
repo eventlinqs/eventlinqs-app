@@ -144,3 +144,34 @@ describe('THE PATHWAY (lessons row 87): no person needed between a cleared organ
     expect(tables.outreach_touches.filter((t) => t.contact_id === 'c-hall' && t.state !== 'void')).toHaveLength(1)
   })
 })
+
+/*
+ * THE PM'S 21:42 OF 5 DECEMBER 2026 (Lawal's 21:37, section 11: "A missed schedule must not permanently lose the underlying
+ * responsibility"): the standing play's creation survives a missed run and a deployment mid sequence. Nothing about it
+ * lives in a running function: the run that made it may stop before it plans, the next quarter hour's run may never start,
+ * and the run after a new deployment, a fresh module graph over the same database, finds the play and drafts the letter,
+ * with one play and one letter, never two.
+ */
+describe("the PM's 21:42: the standing play survives a missed run and a redeploy mid sequence", () => {
+  it('made, then stopped before planning; the next run missed; the run on a new deployment finds it and drafts once', async () => {
+    const { db, tables } = fakeOutreachDb(world(), { outreach_play_cap_today: () => STANDING_RAMP.start })
+    // 22:45 Sunday: the run makes the play, and the deployment replaces its function before it plans.
+    const first = await ensureStandingPlay(db, { founderId: FOUNDER })
+    expect(first.state).toBe('made')
+    const playId = (first as { playId: string }).playId
+    expect(tables.outreach_touches).toEqual([])
+    // 23:00: that quarter hour's run never starts. Nothing runs, and nothing waits in memory for it.
+    // 23:15: the run on the new deployment, every module loaded afresh over the same database.
+    vi.resetModules()
+    const fresh = await import('@/lib/outreach/standing-play')
+    const freshPlanner = await import('@/lib/outreach/planner')
+    expect(fresh.ensureStandingPlay).not.toBe(ensureStandingPlay)
+    expect(await fresh.ensureStandingPlay(db, { founderId: FOUNDER })).toEqual({ state: 'running', playId })
+    expect(tables.outreach_plays.filter((p) => p.name === STANDING_PLAY_NAME)).toHaveLength(1)
+    const planned = await freshPlanner.planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(planned.map((r) => r.name)).toEqual([STANDING_PLAY_NAME])
+    const letters = tables.outreach_touches.filter((t) => t.contact_id === 'c-hall' && t.state !== 'void')
+    expect(letters).toHaveLength(1)
+    expect(letters[0]).toMatchObject({ step: 1, template_id: `tpl-acq-${VERSION}` })
+  })
+})
