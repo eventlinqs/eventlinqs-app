@@ -25,6 +25,7 @@ import {
   ADMIN_TBODY,
   ADMIN_THEAD,
 } from '@/components/admin/table-card'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -199,12 +200,11 @@ function UserRow({ row, returnTo }: { row: AdminUserListRow; returnTo: string })
               <option key={r} value={r}>{r}</option>
             ))}
           </select>
-          <button
-            type="submit"
+          <PendingButton pending="Saving"
             className={`${ADMIN_ROW_CONTROL} justify-center rounded-md bg-[var(--admin-ink)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-paper)] transition hover:bg-[var(--admin-ink)]`}
           >
             Save
-          </button>
+          </PendingButton>
         </form>
       </td>
     </tr>

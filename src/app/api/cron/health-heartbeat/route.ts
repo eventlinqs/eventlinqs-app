@@ -22,6 +22,7 @@ import { readScoreboard } from '@/lib/ops/scoreboard'
 import { readDeadLinkLine } from '@/lib/health/dead-link-line'
 import { readJobChecklist } from '@/lib/ops/job-checklist-read'
 import { withCronRun } from '@/lib/ops/cron-run'
+import { readSocialDayLine } from '@/lib/social/published-check'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -111,7 +112,10 @@ async function handleGET(request: NextRequest) {
       // EVERY MORNING, EVERY SCHEDULED JOB: due runs against recorded runs, classified (the founder directive of
       // 5 December 2026, section 19; src/lib/ops/job-checklist.ts); a failed read is named, never a calm zero.
       const jobs = await readJobChecklist(db, now).catch((err: unknown) => ({ summary: `not read: ${err instanceof Error ? err.message : String(err)}`, attention: [] as string[], quiet: '' }))
-      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks, jobs })
+      // EVERY MORNING, YESTERDAY'S SOCIAL DAY AGAINST ITS OPPORTUNITIES, led by its spec status (master order items 6
+      // and 7); a failed read is UNVERIFIED with its reason, never a calm line.
+      const social = await readSocialDayLine(db, now).catch((err: unknown) => `UNVERIFIED: not read: ${err instanceof Error ? err.message : String(err)}`)
+      const email = morningReportEmail(read, { dateWords: melbourneDateWords(now), adminUrl: `${getSiteUrl()}/admin/today`, learned: learnedLines(timetable, learned), answers, perContact, floor, nextActions, scoreboard, deadLinks, jobs, social })
       const sentReport = await sendEmail({ to: founderDestination(), ...email, messageType: 'platform_morning_report', recipientRole: 'platform_owner' })
       reportId = sentReport.id
       report = 'sent'

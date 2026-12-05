@@ -215,7 +215,7 @@ export async function createPayout(
           ...(params.metadata ?? {}),
         },
       },
-      { stripeAccount: stripeAccountId, idempotencyKey: payoutId }
+      { stripeAccount: stripeAccountId }
     )
   } catch (err) {
     // 7. Stripe-side failure is money-movement-critical: capture with context,

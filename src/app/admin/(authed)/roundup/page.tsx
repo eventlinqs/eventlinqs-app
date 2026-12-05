@@ -10,6 +10,7 @@ import { whatsappEdition, whatsappShareUrl } from '@/lib/broadcast/whatsapp-edit
 import { roundupApproval } from '@/lib/broadcast/roundup'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { approveRoundupAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -125,9 +126,9 @@ export default async function AdminRoundupPage({ searchParams }: { searchParams:
                   {e.approval === null ? (
                     <form action={approveRoundupAction}>
                       <input type="hidden" name="city" value={e.slug} />
-                      <button type="submit" data-press="approve" className={BUTTON}>
+                      <PendingButton pending="Approving" data-press="approve" className={BUTTON}>
                         Approve {e.name}&apos;s roundup
-                      </button>
+                      </PendingButton>
                     </form>
                   ) : null}
                 </div>
