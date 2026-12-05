@@ -17,7 +17,7 @@ vi.mock('@/lib/outreach/facts', () => ({ factsForContact: vi.fn(async () => ({})
 // no .or(), and a night read that fails holds the letter, never writes it on a guess).
 vi.mock('@/lib/outreach/their-nights', async (original) => ({ ...(await original<Record<string, unknown>>()), readTheirNights: async () => [] }))
 
-const { ensureStandingPlay, readStandingPlay, standingVersionOf, STANDING_AUTHORITY, STANDING_PLAY_NAME, STANDING_RAMP } = await import('@/lib/outreach/standing-play')
+const { ensureStandingPlay, readStandingPlay, standingVersionOf, ENGINE_REPLACED, STANDING_AUTHORITY, STANDING_PLAY_NAME, STANDING_PREFIX, STANDING_RAMP } = await import('@/lib/outreach/standing-play')
 const { standingApprovals } = await import('@/lib/outreach/self-queue')
 const { planPlays } = await import('@/lib/outreach/planner')
 
@@ -173,5 +173,135 @@ describe("the PM's 21:42: the standing play survives a missed run and a redeploy
     const letters = tables.outreach_touches.filter((t) => t.contact_id === 'c-hall' && t.state !== 'void')
     expect(letters).toHaveLength(1)
     expect(letters[0]).toMatchObject({ step: 1, template_id: `tpl-acq-${VERSION}` })
+  })
+})
+
+/*
+ * THE ACQUISITION RESPONSIBILITY OUTLIVES ANY ONE PLAY (Lawal, 5 December 2026, 22:36, through the PM's 22:44 (1): "the
+ * standing play must never be the one thing that, if lost, stops acquisition"; each failure drilled by planting it). The
+ * organisers stay owed whatever happens to the play: the pool the 08:00 report reads (acq-pool.ts) never reads a play, so
+ * a lost play is an empty queue while eligible organisers wait, a fault every business morning; and the engine renews or
+ * replaces the play on its own. A person's stop is the one exception, and stands (revoked authority prevents execution).
+ */
+describe("Lawal's 22:36: the acquisition responsibility outlives any one play", () => {
+  const V = VERSION ?? 0
+  const NEXT = V + 1
+  // A fresh row each time: the fake writes its updates into the very objects it was given (outreach-db-fake.ts, the
+  // update's Object.assign), so a shared row ended by one case would arrive ended in the next.
+  const running = () => ({ ...ENDED_GENERAL, id: 'p-standing', name: STANDING_PLAY_NAME, state: 'approved', created_at: '2026-12-05T11:45:15Z', paused_reason: null })
+  const approvalsOf = (...versions: number[]) => versions.map((version) => ({ key: 'acq_first', version, on: true }))
+  const lettersTo = (tables: Tables, contact: string) => tables.outreach_touches.filter((t) => t.contact_id === contact && t.state !== 'void')
+  const standing = (tables: Tables) => tables.outreach_plays.filter((p) => String(p.name).startsWith(STANDING_PREFIX))
+  // A refusal planted at one table and operation: the provider refusing that write, everything else as it was.
+  const refusing = (db: ReturnType<typeof fakeOutreachDb>['db'], table: string, op: 'insert' | 'update', message: string) =>
+    new Proxy(db, {
+      get(target, key, receiver) {
+        if (key !== 'from') return Reflect.get(target, key, receiver)
+        return (t: string) => {
+          const b = target.from(t as never) as unknown as Record<string, unknown>
+          if (t !== table) return b
+          return new Proxy(b, {
+            get(bt, bk, br) {
+              if (bk !== op) return Reflect.get(bt, bk, br)
+              const chain: Record<string, unknown> = {}
+              const refused = async () => ({ data: null, error: { message } })
+              for (const k of ['select', 'single', 'maybeSingle', 'eq', 'then']) chain[k] = k === 'then' ? (ok: (v: unknown) => unknown) => refused().then(ok) : k === 'single' || k === 'maybeSingle' ? refused : () => chain
+              return () => chain
+            },
+          })
+        }
+      },
+    }) as typeof db
+
+  it('needing replacement: a newer approved letter gets its own play, made first, and only then the older ends with the engine\'s reason; letters draft from the newer', async () => {
+    const { db, tables } = fakeOutreachDb(world({ outreach_plays: [ENDED_GENERAL, running()], outreach_templates: [ACQ(V), ACQ(NEXT, 'tpl-acq-next')] }), {
+      outreach_play_cap_today: () => STANDING_RAMP.start,
+    })
+    const got = await ensureStandingPlay(db, { founderId: FOUNDER, approvals: approvalsOf(V, NEXT) })
+    expect(got.state).toBe('made')
+    const plays = standing(tables)
+    expect(plays).toHaveLength(2)
+    const newer = plays.find((p) => p.id !== 'p-standing')
+    expect(newer).toMatchObject({ name: `${STANDING_PLAY_NAME}, acq_first v${NEXT}`, step1_template_id: 'tpl-acq-next', state: 'approved', approved_by: FOUNDER })
+    expect(String(newer?.name).length).toBeLessThanOrEqual(120)
+    const older = plays.find((p) => p.id === 'p-standing')
+    expect(older?.state).toBe('ended')
+    expect(String(older?.paused_reason)).toBe(`${ENGINE_REPLACED}: the standing play on acq_first version ${NEXT} took its place`)
+    expect(await readStandingPlay(db)).toEqual({ state: 'running', playId: newer?.id })
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(lettersTo(tables, 'c-hall').map((t) => t.template_id)).toEqual(['tpl-acq-next'])
+    // The next run finds it as it is: nothing written.
+    expect(await ensureStandingPlay(db, { founderId: FOUNDER, approvals: approvalsOf(V, NEXT) })).toEqual({ state: 'running', playId: newer?.id })
+    expect(standing(tables)).toHaveLength(2)
+  })
+
+  it('refused: a replacement the database refuses leaves the older play running and drafting, and says why; the next run makes it', async () => {
+    const world0 = world({ outreach_plays: [ENDED_GENERAL, running()], outreach_templates: [ACQ(V), ACQ(NEXT, 'tpl-acq-next')] })
+    const { db, tables } = fakeOutreachDb(world0, { outreach_play_cap_today: () => STANDING_RAMP.start })
+    const got = await ensureStandingPlay(refusing(db, 'outreach_plays', 'insert', 'the database was not reachable (planted)'), { founderId: FOUNDER, approvals: approvalsOf(V, NEXT) })
+    expect(got).toEqual({
+      state: 'not made',
+      why: `the standing play on acq_first version ${NEXT} could not be written: the database was not reachable (planted) (the play on acq_first version ${V} keeps running)`,
+    })
+    expect(standing(tables).map((p) => [p.id, p.state])).toEqual([['p-standing', 'approved']])
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(lettersTo(tables, 'c-hall')).toHaveLength(1)
+    // The refusal passes: the next run replaces it, and the organiser already written to is never written to again.
+    expect((await ensureStandingPlay(db, { founderId: FOUNDER, approvals: approvalsOf(V, NEXT) })).state).toBe('made')
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(lettersTo(tables, 'c-hall')).toHaveLength(1)
+  })
+
+  it('refused before it was ever made: the organisers stay owed, untouched, and the run after the cause clears makes it and drafts once', async () => {
+    const twice = world({ outreach_templates: [ACQ(V, 'a'), ACQ(V, 'b')] })
+    const { db, tables } = fakeOutreachDb(twice, { outreach_play_cap_today: () => STANDING_RAMP.start })
+    expect((await ensureStandingPlay(db, { founderId: FOUNDER })).state).toBe('not made')
+    expect(await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })).toEqual([])
+    expect(tables.outreach_touches).toEqual([])
+    tables.outreach_templates.splice(1, 1)
+    expect((await ensureStandingPlay(db, { founderId: FOUNDER })).state).toBe('made')
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(lettersTo(tables, 'c-hall')).toHaveLength(1)
+  })
+
+  it("expired or replaced by the engine is never a person's stop: a standing play the engine ended is made again", async () => {
+    const engineEnded = { ...running(), state: 'ended', paused_reason: `${ENGINE_REPLACED}: the standing play on acq_first version ${V} took its place` }
+    const { db, tables } = fakeOutreachDb(world({ outreach_plays: [ENDED_GENERAL, engineEnded] }))
+    expect((await ensureStandingPlay(db, { founderId: FOUNDER })).state).toBe('made')
+    expect(standing(tables).filter((p) => p.state === 'approved')).toHaveLength(1)
+  })
+
+  it('two left running (a run stopped between making the newer and ending the older): the next run ends the older and keeps one', async () => {
+    const newer = { ...running(), id: 'p-next', name: `${STANDING_PLAY_NAME}, acq_first v${NEXT}`, step1_template_id: 'tpl-acq-next' }
+    const { db, tables } = fakeOutreachDb(world({ outreach_plays: [ENDED_GENERAL, running(), newer], outreach_templates: [ACQ(V), ACQ(NEXT, 'tpl-acq-next')] }))
+    expect(await ensureStandingPlay(db, { founderId: FOUNDER, approvals: approvalsOf(V, NEXT) })).toEqual({ state: 'running', playId: 'p-next' })
+    expect(standing(tables).map((p) => [p.id, p.state])).toEqual([['p-standing', 'ended'], ['p-next', 'approved']])
+  })
+
+  it('an interrupted run: the organisers it did not reach are drafted by the next run, each once', async () => {
+    const two = world({
+      outreach_plays: [ENDED_GENERAL, running()],
+      organisers: [
+        ...world().organisers,
+        { id: 'o-arts', name: 'Bayside Arts Collective', organisation_id: null, is_test: false, found_on: null, website_url: 'https://www.baysidearts.org.au', city_slug: null },
+      ],
+      organiser_contacts: [
+        ...world().organiser_contacts,
+        {
+          id: 'c-arts', organiser_id: 'o-arts', address: 'hello@baysidearts.org.au', channel: 'email', basis: 'conspicuous_publication', no_marketing_statement_checked: true,
+          unsubscribe_token: '00000000-0000-4000-8000-000000000102', person_name: null, created_at: '2026-10-29T00:00:00Z',
+        },
+      ],
+      organiser_venues: [...world().organiser_venues, { organiser_id: 'o-arts', venue_id: 'v-hall' }],
+    })
+    const { db, tables } = fakeOutreachDb(two, { outreach_play_cap_today: () => STANDING_RAMP.start })
+    // The run is stopped as it writes its first letter (a deployment, a timeout): planted at the letters' table.
+    await planPlays(refusing(db, 'outreach_touches', 'insert', 'the function was stopped (planted)'), { now: RUN, origin: ORIGIN, actingUser: FOUNDER }).catch(() => [])
+    expect(tables.outreach_touches).toEqual([])
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(lettersTo(tables, 'c-hall')).toHaveLength(1)
+    expect(lettersTo(tables, 'c-arts')).toHaveLength(1)
+    await planPlays(db, { now: RUN, origin: ORIGIN, actingUser: FOUNDER })
+    expect(tables.outreach_touches.filter((t) => t.state !== 'void')).toHaveLength(2)
   })
 })
