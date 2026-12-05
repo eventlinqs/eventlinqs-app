@@ -1,0 +1,80 @@
+# EL COMPLETION, master order item 13 (page weight marks: retake them on the current Next version only with before and
+# after measurements recorded; never raise a mark to hide a regression). Added only to verification commits on
+# heavy/weight-* branches (vercel.json's "heavy/*": false keeps Vercel out); never merged.
+#
+# One gate build of the pushed tree, as perf-budget.json's _takingAMarkDoc asks: NEXT_PUBLIC_SENTRY_DSN set to the
+# pre-push gate's parity DSN (pre-push-gate.mjs PARITY_SENTRY_DSN, port read from scripts/verify/sentry-parity-sink.mjs),
+# because the DSN is inlined and changes the framework chunk. Then every route's first-load weight
+# (scripts/perf/first-load-budget.mjs --json) and the host's measuring identity, kept as an artifact.
+# Node is pinned to one exact version so the identity this run records can be matched again.
+name: heavy weight
+
+on:
+  push:
+    branches: ['heavy/weight-*']
+
+concurrency:
+  group: heavy-weight-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  weigh:
+    name: heavy · a gate build, then every route's first-load weight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.CI_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.CI_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.CI_STRIPE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.CI_GOOGLE_MAPS_API_KEY }}
+      NEXT_PUBLIC_SITE_URL: https://www.eventlinqs.com.au
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: prj_YIHLHcjuQfg4RmtNt7JekkcTVznJ
+      VERCEL_ORG_ID: team_yPo8T18zSl5VczJfWIIrNqly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # The gate's parity DSN in its https form. On a CI runner the env guard blocks the http one ("FAIL
+      # NEXT_PUBLIC_SENTRY_DSN [local]: fails its declared shape ... does not match an https URL", run 47490259693): the
+      # manifest's shape is httpsUrl on every scope, and only the laptop's local scope lets a shape failure pass. One
+      # character longer than the gate's; what the mark rule guards is a DSN being present at all (124 bytes of SDK).
+      - name: The gate's parity DSN, https
+        run: |
+          DSN=$(node --input-type=module -e "import { PARITY_SINK_PORT } from './scripts/verify/sentry-parity-sink.mjs'; console.log('https://0000000000000000000000000000000a@127.0.0.1:' + PARITY_SINK_PORT + '/1')")
+          echo "NEXT_PUBLIC_SENTRY_DSN=$DSN" >> "$GITHUB_ENV"
+          echo "[weight] NEXT_PUBLIC_SENTRY_DSN set to the gate's parity DSN in its https form"
+
+      - name: Build (prebuild runs every registered guard)
+        run: npm run build
+
+      # scripts/perf/weigh-routes.mjs (a harness file of these commits) reads the build through the budget tool's own
+      # exports and declares the routes it weighed (steps-declare-work: run 47490499569 refused a step that named the
+      # budget tool, which declares nothing); it never writes perf-budget.json, only the files a person reads.
+      - name: Every route's first-load weight, and the baseline the tool would write here
+        run: |
+          node scripts/perf/weigh-routes.mjs --out "${RUNNER_TEMP}/weight"
+          git rev-parse HEAD > "${RUNNER_TEMP}/weight/commit.txt"
+
+      - name: Keep the weights
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weight
+          path: ${{ runner.temp }}/weight
+          retention-days: 30
