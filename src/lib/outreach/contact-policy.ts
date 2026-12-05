@@ -57,6 +57,29 @@ export const CONTACT_GAP_RULED_AT = '2026-11-23T03:47:00+11:00'
 export const CONTACT_GAP_SOURCE =
   'Ruled by the PM, 03:47 of 23 November 2026: 30 days, the low end of Unify (support.unifygtm.com/articles/9341974144, re-enrollment after 30-60 days) and Outreach (support.outreach.io/hc/en-us/articles/217723638, a configurable "not contacted within the last" latency); 45 once a reply or opt out names frequency'
 
+/*
+ * THE GAP IS A MINIMUM, NEVER AN AUTHORISATION (Lawal's 23:55 of 5 December 2026, through the PM's 00:00 of 6 December,
+ * item 2: "the gap is a minimum, never an authorisation: thirty days passing never makes another unsolicited message
+ * lawful or permitted where the rule refuses it"). The two sources, quoted:
+ *   - the rule the gap serves, Lawal's 01:51 of 23 November 2026 through the PM's 01:52, item 2: "at most one unsolicited
+ *     first touch to an organiser inside a minimum gap after any unanswered unsolicited message, a sequence's own
+ *     scheduled follow up excepted", with his words "different message types must not become a loophole for repeatedly
+ *     contacting the same organiser", and its ordered tests (item 4): "a second category inside the gap held; after the
+ *     gap allowed";
+ *   - Lawal's approval of 19:35 on 5 December 2026: "Preserve the existing one-contact rule, suppression controls,
+ *     communication authority, privacy requirements and all applicable legal safeguards", and "A published email address
+ *     alone must not be treated as sufficient authority for commercial outreach."
+ * THE RULING FOUND: they do not conflict. The 19:35 keeps the 23 November rule as it stands, and its gap is the frequency
+ * step only (step 4 of contactDecision, read last). Its passing lifts the frequency hold and nothing else. After any
+ * number of days these still refuse: a stop, an opt out or a bounce (1); a reply (2); a claimed or partner organiser (3);
+ * one first letter per organiser, so never a first letter to another of its addresses (./one-first-letter.ts); the
+ * duplicate key, the same purpose, context and step never twice (migration 20261123020001); the engine's own check of
+ * the address and the page read again at send (./send-recheck.ts); and LAW 55's days. nextEligibleAt is the moment the
+ * letter may be decided again from the start, never a permission: no workflow sends on it, each records the hold and a
+ * later run drafts afresh through every check, and the sender reads this policy again at the minute a letter would leave.
+ * Held by tests/unit/outreach/gap-is-a-minimum.test.ts, both ways, each drilled.
+ */
+
 /** Words that name contact frequency in a reply or an opt out ("too many emails", "too often", "stop emailing me"). */
 const NAMES_FREQUENCY = /\b(too (many|often|frequent(ly)?)|so many (e-?mails|messages|letters)|(stop|keep) (e-?mailing|emailing|writing|contacting|messaging)|every (day|week)|again and again|spam(ming)?)\b/i
 
