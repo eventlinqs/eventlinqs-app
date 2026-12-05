@@ -137,6 +137,12 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
     if (a.state !== 'scheduled' && a.state !== 'processing') continue
     if (!(await store.claim(a.id, now))) continue
     report.examined += 1
+    // A LAPSED LEASE IS A RUN STOPPED AFTER ITS CLAIM (lessons register row 72): every finish releases the lease, so a
+    // 'processing' action still holding one was claimed by a run that ended (a timeout, a kill) before it recorded an
+    // outcome. It counts as an attempt, as claim_ops_action counts it (migration 20261205130003); the provider's record
+    // is read first below, as for every action, so what that run sent is recorded and never sent again.
+    const lapsed = a.state === 'processing' && a.claimedUntil != null
+    const attemptsSoFar = a.attempts + (lapsed ? 1 : 0)
 
     const refuse = async (reason: string) => {
       await store.finish(a.id, { state: 'awaiting_approval', reason }, `refused: ${reason}`)
@@ -163,7 +169,7 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
     }
     // A fault that may pass, on any read or the submit: retried a bounded number of times, then failed with one alert.
     const passing = async (e: unknown) => {
-      const attempts = a.attempts + 1
+      const attempts = attemptsSoFar + 1
       const wait = retryDelayMs(attempts)
       if (wait === null) {
         await store.finish(a.id, { state: 'failed', attempts, nextAttemptAt: null, reason: `${message(e)}; ${attempts} attempts, no more` }, `failed after ${attempts} attempts`)
@@ -190,6 +196,11 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
     if (prior) {
       await store.finish(a.id, { state: 'sent', providerMessageId: prior.providerMessageId, acceptedAt: prior.acceptedAt, reason: null }, `sent: the provider already holds it (${prior.providerMessageId})`)
       report.sent.push(a.id)
+      continue
+    }
+    // A run stopped every time it took this action is not given it again once the attempts are spent: one alert.
+    if (lapsed && retryDelayMs(attemptsSoFar) === null) {
+      await fail(`its run ended without recording an outcome ${attemptsSoFar} times; ${attemptsSoFar} attempts, no more`, true)
       continue
     }
 
@@ -250,13 +261,13 @@ export async function runDueActions(deps: RunnerDeps): Promise<RunReport> {
 
     try {
       const accepted = await provider.submit(a)
-      await store.finish(a.id, { state: 'sent', providerMessageId: accepted.providerMessageId, acceptedAt: accepted.acceptedAt, attempts: a.attempts + 1, reason: null }, `sent: accepted by the provider (${accepted.providerMessageId})`)
+      await store.finish(a.id, { state: 'sent', providerMessageId: accepted.providerMessageId, acceptedAt: accepted.acceptedAt, attempts: attemptsSoFar + 1, reason: null }, `sent: accepted by the provider (${accepted.providerMessageId})`)
       report.sent.push(a.id)
     } catch (e) {
       if (e instanceof ProviderUnavailable) {
         await passing(e)
       } else {
-        await store.finish(a.id, { state: 'failed', attempts: a.attempts + 1, nextAttemptAt: null, reason: message(e) }, `failed: ${message(e)}`)
+        await store.finish(a.id, { state: 'failed', attempts: attemptsSoFar + 1, nextAttemptAt: null, reason: message(e) }, `failed: ${message(e)}`)
         report.failed.push(a.id)
         await alerts.raise(a, message(e))
       }

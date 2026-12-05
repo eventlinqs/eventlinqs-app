@@ -28,6 +28,9 @@ export const mel = (local: string): Date => new Date(`${local}+11:00`)
 
 const CONTENT = 'Hi Gordon, the reply as approved.'
 
+/** The lease a claim takes: the store's CLAIM_SECONDS (src/lib/ops/actions/store.ts), 300. */
+const LEASE_MS = 300_000
+
 /** An action approved for its exact content and audience, scheduled. */
 export function approvedAction(over: Partial<OpsAction> = {}): OpsAction {
   const audience = over.audience ?? ['gordon.price@example.test']
@@ -92,20 +95,29 @@ export class MemoryStore implements ActionStore {
     )
   }
 
-  private readonly claimed = new Set<string>()
-
-  async claim(id: string): Promise<boolean> {
-    if (this.claimed.has(id)) return false
+  /**
+   * claim_ops_action as migrations 20261205130001 and 20261205130003 define it: a scheduled action whose time has come,
+   * or a processing one whose next attempt is due and whose lease has lapsed; one claim while the lease holds; the
+   * lease's end is its next attempt, so a run stopped after its claim leaves it due again; a lapsed lease taken over
+   * counts as an attempt. A stopped run, in a test, is a claim with no finish.
+   */
+  async claim(id: string, now: Date = new Date()): Promise<boolean> {
     const a = this.rows.get(id)
-    if (!a || (a.state !== 'scheduled' && a.state !== 'processing')) return false
-    this.claimed.add(id)
-    this.rows.set(id, { ...a, state: 'processing' })
+    if (!a) return false
+    const t = now.getTime()
+    const due =
+      (a.state === 'scheduled' && a.scheduledFor !== null && Date.parse(a.scheduledFor) <= t) ||
+      (a.state === 'processing' && a.nextAttemptAt !== null && Date.parse(a.nextAttemptAt) <= t && (a.claimedUntil == null || Date.parse(a.claimedUntil) <= t))
+    if (!due || a.attempts >= 10) return false
+    const until = new Date(t + LEASE_MS).toISOString()
+    const lapsed = a.state === 'processing' && a.claimedUntil != null
+    this.rows.set(id, { ...a, state: 'processing', claimedUntil: until, nextAttemptAt: until, attempts: a.attempts + (lapsed ? 1 : 0) })
     return true
   }
 
+  /** As rowPatch: every finish releases the lease. */
   async finish(id: string, patch: Partial<OpsAction> & { readonly state: ActionState }, note: string): Promise<void> {
-    this.claimed.delete(id)
-    this.rows.set(id, { ...this.get(id), ...patch })
+    this.rows.set(id, { ...this.get(id), ...patch, claimedUntil: null })
     this.history.push({ id, state: patch.state, note })
   }
 

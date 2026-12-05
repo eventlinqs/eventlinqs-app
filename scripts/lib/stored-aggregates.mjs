@@ -208,6 +208,17 @@ export const STORED_AGGREGATES = [
       "NOT A SUMMARY OF ROWS (27 October 2026, train/el-final). It counts the wrong codes tried against one claim, the five tries before it locks (the project manager's 21:51 (C)); no table holds the tries one per row, and nothing reads it as a total.",
   },
   {
+    column: 'ops_actions.attempts',
+    summarises: null,
+    maintenance: 'not-in-class',
+    maintainedBy:
+      "the runner writes it when an action is sent or fails (src/lib/ops/actions/core.ts, attemptsSoFar + 1), and claim_ops_action increments it in place, under the row's own update, when it takes over a lease that lapsed with no outcome recorded (20261205130003_a_lapsed_lease_is_recovered.sql); the column's check holds it between 0 and 10 and the claim refuses at 10.",
+    reconciled: false,
+    caveat: null,
+    decision:
+      "NOT A SUMMARY OF ROWS (5 December 2026, the action ledger). It counts the tries made at one action, so a run stopped mid action counts as a try and the runner stops at MAX_ATTEMPTS with one alert; ops_action_events records what happened, but a lapsed lease leaves no event (that is the failure it counts), so no table holds the tries one per row, and nothing reads it as a total.",
+  },
+  {
     column: 'api_v1_attendees.scan_count',
     summarises: null,
     maintenance: 'not-in-class',

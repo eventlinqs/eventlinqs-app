@@ -36,6 +36,7 @@ export interface ActionRow {
   important_reason: string | null
   attempts: number
   next_attempt_at: string | null
+  claimed_until: string | null
   provider_message_id: string | null
   accepted_at: string | null
   reason: string | null
@@ -74,6 +75,7 @@ export function actionFromRow(r: ActionRow): OpsAction {
     contactId: r.contact_id,
     attempts: r.attempts,
     nextAttemptAt: r.next_attempt_at,
+    claimedUntil: r.claimed_until,
     providerMessageId: r.provider_message_id,
     acceptedAt: r.accepted_at,
     reason: r.reason,

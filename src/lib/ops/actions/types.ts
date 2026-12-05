@@ -67,6 +67,11 @@ export interface OpsAction {
   readonly contactId: string | null
   readonly attempts: number
   readonly nextAttemptAt: string | null
+  /**
+   * The lease a claim holds (ISO), released by every finish. Still set on a 'processing' action, it is a run that was
+   * stopped after its claim, before it recorded an outcome (lessons register row 72).
+   */
+  readonly claimedUntil?: string | null
   readonly providerMessageId: string | null
   readonly acceptedAt: string | null
   readonly reason: string | null

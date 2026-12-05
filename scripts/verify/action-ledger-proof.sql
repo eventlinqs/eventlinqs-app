@@ -7,6 +7,7 @@ DO $proof$
 DECLARE
   v_a uuid;
   v_b uuid;
+  v_c uuid;
   v_n int;
   v_ok boolean;
   v_out text := '';
@@ -126,6 +127,42 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.feature_flags WHERE flag = 'ops_actions_paused' AND enabled = false;
   IF v_n = 1 THEN v_out := v_out || ' | L10 ops_actions_paused exists, off: PASS';
   ELSE v_out := v_out || ' | L10 ops_actions_paused missing or on: FAIL'; v_fail := v_fail + 1; END IF;
+
+  -- L11. A run stopped after its claim (20261205130003; lessons register row 72). The claim makes its lease's end the
+  -- next attempt; while the lease holds no run takes it; once the lease lapses (moved into the past here as the table's
+  -- owner, since now() is fixed inside one transaction) the next claim takes it over and counts the stopped run as an
+  -- attempt; at ten attempts no claim is made, inside the column's own check.
+  SET LOCAL ROLE service_role;
+  INSERT INTO public.ops_actions (kind, channel, category, audience, content_sha256, provider_ref, state, approved_by, approval_words, approved_at,
+    approved_content_sha256, approved_audience_sha256, approved_channel, approval_scope, scheduled_for)
+  VALUES ('social_post', 'instagram', 'social', ARRAY['@eventlinqs'], v_hash, 'proof-piece-11', 'scheduled', 'Lawal Adams', 'proof', now(),
+    v_hash, v_hash, 'instagram', 'one', now() - interval '1 minute') RETURNING id INTO v_c;
+  SELECT public.claim_ops_action(v_c, 60) INTO v_ok;
+  SELECT count(*) INTO v_n FROM public.ops_actions
+   WHERE id = v_c AND state = 'processing' AND claimed_until > now() AND next_attempt_at = claimed_until AND attempts = 0;
+  IF v_ok AND v_n = 1 THEN v_out := v_out || ' | L11a a claim makes its lease''s end the next attempt: PASS';
+  ELSE v_out := v_out || ' | L11a a claim leaves no next attempt at its lease''s end: FAIL'; v_fail := v_fail + 1; END IF;
+  SELECT public.claim_ops_action(v_c, 60) INTO v_ok;
+  IF NOT v_ok THEN v_out := v_out || ' | L11b while the lease holds no run takes it: PASS';
+  ELSE v_out := v_out || ' | L11b taken while its lease holds: FAIL'; v_fail := v_fail + 1; END IF;
+  RESET ROLE;
+  UPDATE public.ops_actions SET claimed_until = now() - interval '1 second', next_attempt_at = now() - interval '1 second' WHERE id = v_c;
+  SET LOCAL ROLE service_role;
+  SELECT public.claim_ops_action(v_c, 60) INTO v_ok;
+  SELECT attempts INTO v_n FROM public.ops_actions WHERE id = v_c;
+  IF v_ok AND v_n = 1 THEN v_out := v_out || ' | L11c a lapsed lease is taken over and counted as an attempt: PASS';
+  ELSE v_out := v_out || ' | L11c a lapsed lease: claimed ' || v_ok || ', attempts ' || v_n || ': FAIL'; v_fail := v_fail + 1; END IF;
+  RESET ROLE;
+  UPDATE public.ops_actions SET attempts = 10, claimed_until = now() - interval '1 second', next_attempt_at = now() - interval '1 second' WHERE id = v_c;
+  SET LOCAL ROLE service_role;
+  BEGIN
+    SELECT public.claim_ops_action(v_c, 60) INTO v_ok;
+    IF NOT v_ok THEN v_out := v_out || ' | L11d at ten attempts no claim: PASS';
+    ELSE v_out := v_out || ' | L11d claimed at ten attempts: FAIL'; v_fail := v_fail + 1; END IF;
+  EXCEPTION WHEN check_violation THEN
+    v_out := v_out || ' | L11d at ten attempts the claim raised the column''s check: FAIL'; v_fail := v_fail + 1;
+  END;
+  RESET ROLE;
 
   RAISE EXCEPTION 'PROOF % (% failure(s), rolled back):%',
     CASE WHEN v_fail = 0 THEN 'PASSED' ELSE 'FAILED' END, v_fail, v_out;
