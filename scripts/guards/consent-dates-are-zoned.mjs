@@ -141,6 +141,12 @@ const SCOPE = [
   'src/app/admin/(authed)/pricing',
   'src/app/marketing',
   'src/app/forecast',
+  /* The newsletter's send path (master order item 8, 5 December 2026): its idempotence window cut a UTC day out of an
+     ISO string ("earliest.toISOString().slice(0, 10)"), and at 07:00 in Melbourne that day is the day before, so
+     production sent no THE WEEKEND on 4 December and no Melbourne THE WEEK on 2 December. */
+  'src/lib/newsletter',
+  'src/lib/broadcast',
+  'src/app/api/cron/weekly-digest',
 ]
 
 const LEDGER_SENTENCES = 'src/lib/consent/sentences.ts'
