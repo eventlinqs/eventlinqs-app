@@ -3,6 +3,7 @@ import {
   dueSources,
   eventsFromBody,
   planCandidates,
+  readOrder,
   robotsVerdict,
   seriesConfirmations,
   withPermittedContent,
@@ -335,7 +336,8 @@ export async function runCollection(
       console.error('[collection] the sources with nights this week could not be read:', err instanceof Error ? err.message : err)
     }
   }
-  const due = dueSources(await store.sources(), now, thisWeek)
+  // Oldest read first, so one not reached by a run's deadline leads the next (./collect.ts readOrder, row 134).
+  const due = readOrder(dueSources(await store.sources(), now, thisWeek))
   const known = due.length > 0 ? await store.known(now) : []
   const robotsByOrigin = new Map<string, { status: number | null; body: string }>()
   const result: CollectionResult = { read: 0, skipped: 0, landed: 0, queued: 0, acceptedByRule: 0, notReached: 0, expired: 0, sources: [] }
