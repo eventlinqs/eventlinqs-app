@@ -43,6 +43,7 @@ import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
 import { heartbeatEmail } from '@/lib/health/runner'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = 'C:/dev/EVIDENCE/S1'
@@ -85,16 +86,23 @@ function check(id, ok, detail) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${id}  ${detail}`)
 }
 
+// Every admin made, recorded before anything else can fail, so the finally removes each one.
+const adminIds = []
+
 async function makeAdmin() {
   const email = `s1-admin-${randomUUID().slice(0, 8)}@eventlinqs.test`
   const password = `S1-${randomUUID()}`
   const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
   const id = created.data.user.id
+  adminIds.push(id)
   await db.from('profiles').upsert({ id, email, full_name: 'S1 Proof', display_name: 'S1 Proof', is_verified: true })
   // No totp_secret_encrypted: the product's own documented first-login
   // bootstrap signs an un-enrolled admin in and issues the two-factor proof.
-  // No gate is bypassed and no code is modified.
+  // Since AUTH-03 that admin reaches only /admin/enrol-2fa, so each width signs
+  // in an admin of its own and lib/enrolled-admin.mjs enrols it through the real
+  // form (an enrolled admin's next sign-in asks for a code). No gate is bypassed
+  // and no code is modified.
   const { error } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'S1 Proof' })
   if (error) throw new Error(`admin_users insert: ${error.message}`)
   return { id, email, password }
@@ -154,7 +162,6 @@ async function axeZero(page, id) {
 }
 
 async function main() {
-  const admin = await makeAdmin()
   const organiser = await makeOrganiser()
   const browser = await chromium.launch()
   let heartbeatResults = null
@@ -190,8 +197,8 @@ async function main() {
       page.on('pageerror', e => console.log(`    pageerror ${String(e).slice(0, 160)}`))
 
       /* ---- 1. the owner's health screen ---- */
-      const landed = await signIn(page, '/admin/login', admin)
-      check(`admin.${vp.label}.signed-in`, !landed.includes('/admin/login'), `landed on ${landed.replace(BASE, '')}`)
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin())
+      check(`admin.${vp.label}.signed-in`, signedIn.ok, `${signedIn.detail} (landed on ${signedIn.landed})`)
 
       const health = await page.goto(`${BASE}/admin/health`, { waitUntil: 'domcontentloaded', timeout: 120000 })
       check(`health.${vp.label}.status`, health?.status() === 200, `HTTP ${health?.status()}`)
@@ -374,9 +381,9 @@ async function main() {
     }
   } finally {
     await browser.close()
-    await db.from('admin_users').delete().eq('id', admin.id)
+    for (const id of adminIds) await db.from('admin_users').delete().eq('id', id)
     await db.from('organisations').delete().eq('id', organiser.organisationId)
-    await db.auth.admin.deleteUser(admin.id).catch(() => {})
+    for (const id of adminIds) await db.auth.admin.deleteUser(id).catch(() => {})
     await db.auth.admin.deleteUser(organiser.id).catch(() => {})
   }
 

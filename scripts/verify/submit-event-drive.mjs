@@ -21,6 +21,7 @@ import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccount } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const TEST_REF = 'vkapkibzokmfaxqogypq'
 assertNotProduction()
@@ -171,13 +172,10 @@ try {
 
   const staff = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'en-AU' })
   const admin = await staff.newPage()
-  await admin.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 300000 })
-  await admin.locator('input[name="email"]').fill(email)
-  await admin.locator('input[name="password"]').fill(password)
-  await admin.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-  await admin.locator('button[type="submit"]').click()
-  await admin.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 180000 }).catch(() => {})
-  check('the TEST admin signed in', !new URL(admin.url()).pathname.endsWith('/admin/login'), admin.url())
+  // Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and /admin/submissions sends it back there;
+  // lib/enrolled-admin.mjs enrols it through the real form, so the queue judged below is the queue.
+  const signedIn = await signInEnrolledAdmin(admin, BASE, { email, password })
+  check('the TEST admin signed in', signedIn.ok, `${signedIn.detail} (landed on ${signedIn.landed})`)
 
   for (const width of [1440, 768, 390]) {
     await admin.setViewportSize({ width, height: width < 768 ? 844 : 1000 })

@@ -53,6 +53,7 @@ import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = 'C:/dev/EVIDENCE/UX3'
@@ -134,43 +135,20 @@ async function waitForNotification(organisationId, timeoutMs = 25000) {
 }
 
 /**
- * The admin sign-in, through the real form.
- *
- * Lifted in shape from ux3-admin-feed-proof.mjs, including the reason it waits
- * for an alert WITH TEXT IN IT rather than for the element: an empty
- * `[role=alert]` is already on the login page, so racing on its existence
- * reports a working sign-in as refused.
+ * The admin sign-in, through the real form, then enrolment through the real
+ * form. Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and
+ * /admin/notifications sends it back there, so lib/enrolled-admin.mjs completes
+ * enrolment as a person does (the admin here is made fresh for each width, which
+ * is what that needs: an enrolled admin's next sign-in asks for a code). A
+ * refusal returns what the page said, the alert's text when it has any.
  */
 async function signInAsAdmin(page, email, password) {
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await page.locator('input[name="email"]').fill(email)
-  await page.locator('input[name="password"]').fill(password)
-  const submit = page.locator('button[type="submit"]')
-  await submit.waitFor({ state: 'visible', timeout: 30000 })
-  await page.waitForFunction(
-    () => !document.querySelector('button[type="submit"]')?.disabled,
-    undefined,
-    { timeout: 30000 },
-  )
-  await submit.click()
-  await Promise.race([
-    page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-    page
-      .waitForFunction(
-        () =>
-          [...document.querySelectorAll('[role=alert]')].some(
-            (e) => (e.textContent ?? '').trim().length > 0,
-          ),
-        undefined,
-        { timeout: 60000 },
-      )
-      .catch(() => {}),
-  ])
-  if (new URL(page.url()).pathname.endsWith('/admin/login')) {
+  const signedIn = await signInEnrolledAdmin(page, BASE, { email, password })
+  if (!signedIn.ok) {
     const shown = await page.locator('[role=alert]').allInnerTexts().catch(() => [])
-    return { ok: false, reason: shown.join(' // ') || 'NOTHING SHOWN' }
+    return { ok: false, reason: `${signedIn.detail} at ${signedIn.landed}: ${shown.join(' // ') || 'NOTHING SHOWN'}` }
   }
-  return { ok: true, reason: new URL(page.url()).pathname }
+  return { ok: true, reason: `${signedIn.landed}, ${signedIn.detail}` }
 }
 
 async function run() {

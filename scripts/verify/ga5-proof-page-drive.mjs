@@ -38,6 +38,7 @@ import { createClient } from '@supabase/supabase-js'
 import { invalidatePricingRule, PRICING_RULES_CACHE_TTL_SECONDS } from '../../src/lib/payments/pricing-rules.ts'
 import { sitemapFootprint, laneFixturesStillPublished } from './lib/sitemap-footprint.mjs'
 import { answerTheCookieBanner as answerTheBanner } from './lib/cookie-banner.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
 
 /*
@@ -661,16 +662,11 @@ try {
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: VIEWPORTS[2].userAgent })
     const page = await context.newPage()
-    await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    await page.waitForTimeout(1200)
+    // Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa; lib/enrolled-admin.mjs enrols it through
+    // the real form, and the session saved below carries the two factor proof into every context that reuses it.
+    const signedIn = await signInEnrolledAdmin(page, BASE, { email: `${LANE}-admin-${STAMP}@eventlinqs.test`, password: adminPassword })
+    if (!signedIn.ok) throw new Error(`the admin could not sign in and enrol: ${signedIn.detail} (at ${signedIn.landed})`)
     await answerTheCookieBanner(page)
-    await page.locator('input[name="email"]').fill(`${LANE}-admin-${STAMP}@eventlinqs.test`)
-    await page.locator('input[name="password"]').fill(adminPassword)
-    await Promise.all([
-      page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-      page.locator('button[type="submit"]').first().click(),
-    ])
-    await page.waitForTimeout(2500)
     await context.storageState({ path: ADMIN_SESSION })
     await context.close()
   }

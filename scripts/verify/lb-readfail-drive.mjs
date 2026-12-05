@@ -63,6 +63,7 @@ import { createClient } from '@supabase/supabase-js'
 import { laneFixturesStillPublished, sitemapFootprint } from './lib/sitemap-footprint.mjs'
 import { answerTheCookieBanner as answerTheBanner } from './lib/cookie-banner.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = null
@@ -149,10 +150,9 @@ const FALSE_DETAIL = 'this address has no consent record carrying an unsubscribe
 const { RENDER_FAILURE, RENDER_FAILURE_SENTENCE } = await import('../../src/lib/campaigner/render.ts')
 const RENDERED_SENTENCE = RENDER_FAILURE_SENTENCE[RENDER_FAILURE.UNSUBSCRIBE_MISSING]
 
-const adminPassword = `${randomUUID()}Aa1`
 const fixture = {
   ownerId: null,
-  adminId: null,
+  adminIds: [],
   organisationId: null,
   eventId: null,
   eventSlug: `${LANE}-event-${STAMP}`,
@@ -362,17 +362,25 @@ async function buildFixture() {
     .single()
   if (campaign.error) throw new Error(`campaign: ${campaign.error.message}`)
   fixture.campaignId = campaign.data.id
+}
 
-  const admin = await db.auth.admin.createUser({
-    email: `${LANE}-admin-${STAMP}@eventlinqs.test`,
-    password: adminPassword,
-    email_confirm: true,
-  })
+/**
+ * The admin who reads the screen, one per width, recorded for the teardown before anything else can fail. Since
+ * AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and /admin/campaigns sends it back there;
+ * lib/enrolled-admin.mjs enrols it through the real form, and an enrolled admin's next sign-in asks for a code, so each
+ * context signs in an admin of its own.
+ */
+async function makeAdmin(label) {
+  const email = `${LANE}-admin-${STAMP}-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const admin = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (admin.error) throw new Error(`create admin: ${admin.error.message}`)
-  fixture.adminId = admin.data.user.id
-  await db.from('profiles').upsert({ id: fixture.adminId, email: `${LANE}-admin-${STAMP}@eventlinqs.test`, full_name: 'Lane B readfail owner' })
-  const staff = await db.from('admin_users').insert({ id: fixture.adminId, role: 'super_admin', display_name: 'Lane B readfail owner' })
+  const id = admin.data.user.id
+  fixture.adminIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Lane B readfail owner' })
+  const staff = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane B readfail owner' })
   if (staff.error) throw new Error(`admin_users insert: ${staff.error.message}`)
+  return { email, password }
 }
 
 async function teardown() {
@@ -410,9 +418,9 @@ async function teardown() {
     await db.from('events').delete().eq('id', fixture.eventId)
   }
   if (fixture.organisationId) await db.from('organisations').delete().eq('id', fixture.organisationId)
-  if (fixture.adminId) {
-    await db.from('admin_users').delete().eq('id', fixture.adminId)
-    await tearDownAccountOrFailTheRun(db, fixture.adminId)
+  for (const id of fixture.adminIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await tearDownAccountOrFailTheRun(db, id)
   }
   if (fixture.ownerId) await tearDownAccountOrFailTheRun(db, fixture.ownerId)
 }
@@ -549,16 +557,12 @@ try {
       userAgent: vp.userAgent,
     })
     const page = await context.newPage()
-    await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    await page.waitForTimeout(1200)
-    await answerTheCookieBanner(page)
-    await page.locator('input[name="email"]').fill(`${LANE}-admin-${STAMP}@eventlinqs.test`)
-    await page.locator('input[name="password"]').fill(adminPassword)
-    await Promise.all([
-      page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-      page.locator('button[type="submit"]').first().click(),
-    ])
-    await page.waitForTimeout(2500)
+    const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+    check(`readfail.screen.${vp.label}.the-admin-signed-in-and-enrolled`, signedIn.ok, `${signedIn.detail} (landed ${signedIn.landed})`)
+    if (!signedIn.ok) {
+      await context.close()
+      continue
+    }
 
     await page.goto(`${BASE}/admin/campaigns?campaign=${fixture.campaignId}&channel=email`, {
       waitUntil: 'domcontentloaded',

@@ -45,8 +45,10 @@
  * The admin signs in through the REAL /admin/login flow. The fixture admin is
  * created without a TOTP secret, which is the product's own documented first-login
  * bootstrap (src/app/admin/actions.ts: an un-enrolled admin is signed in and sent
- * to enrolment, and issueTwoFactorProof still runs). No gate is bypassed, no code
- * is modified, and the 2FA proof cookie is minted by the real action.
+ * to enrolment, and issueTwoFactorProof still runs). Since AUTH-03 that admin
+ * reaches only /admin/enrol-2fa, so scripts/verify/lib/enrolled-admin.mjs completes
+ * enrolment through the real form first. No gate is bypassed, no code is modified,
+ * and the 2FA proof cookie is minted by the real action.
  *
  * TEST ONLY, guarded. Every object is test mode and no real money moves.
  *
@@ -64,6 +66,7 @@ import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { chromium } from 'playwright'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 assertNotProduction({ envFile: '.env.test' })
 
@@ -350,7 +353,7 @@ try {
     id: adminUserId, role: 'super_admin', display_name: 'Unfulfilled Drill Admin',
   })
   if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
-  console.log(`  admin ${adminEmail} (${adminUserId}) role=super_admin, no TOTP enrolled`)
+  console.log(`  admin ${adminEmail} (${adminUserId}) role=super_admin, not yet enrolled; the sign-in below enrols it`)
 
   browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -358,13 +361,11 @@ try {
   const consoleErrors = []
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)) })
 
-  await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
-  await page.locator('input[name="email"]').fill(adminEmail)
-  await page.locator('input[name="password"]').fill(adminPassword)
-  await page.getByRole('button', { name: /sign in|log in|continue/i }).first().click()
-  await page.waitForURL(u => !u.pathname.endsWith('/admin/login'), { timeout: 60_000 })
-  console.log(`  signed in, landed on ${new URL(page.url()).pathname}`)
-  assert(!new URL(page.url()).pathname.endsWith('/admin/login'), 'the real admin login flow accepted the session')
+  // Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa and /admin/orders/unfulfilled sends it back
+  // there; lib/enrolled-admin.mjs enrols it through the real form, so the surface read below is the surface.
+  const signedIn = await signInEnrolledAdmin(page, BASE, { email: adminEmail, password: adminPassword })
+  console.log(`  ${signedIn.detail}, landed on ${signedIn.landed}`)
+  assert(signedIn.ok, `the real admin login and enrolment accepted the session (${signedIn.detail})`)
 
   await page.goto(`${BASE}/admin/orders/unfulfilled`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {})

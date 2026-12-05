@@ -14,8 +14,10 @@
  * submit anything but the sign-in form. The browser is headless Chrome, which src/lib/broadcast/crawler.ts already
  * takes for a crawler, so no view beacon counts it either.
  *
- * WHAT IT MAKES, AND REMOVES IN ITS finally, pass or fail: one auth user (w5-engine-pages-<stamp>@eventlinqs.test),
- * its profile, one admin_users row and one organisation_members row (manager). TEST only, checked twice.
+ * WHAT IT MAKES, AND REMOVES IN ITS finally, pass or fail: per width, one auth user
+ * (w5-engine-pages-<stamp>-<width>@eventlinqs.test), its profile, one admin_users row and one organisation_members row
+ * (manager), the admin enrolled in two factor through the real form by lib/enrolled-admin.mjs (since AUTH-03 an
+ * un-enrolled admin reaches only /admin/enrol-2fa). TEST only, checked twice.
  *
  *   node --env-file=.env.local scripts/verify/engine-h-pages-drive.mjs --port=3205
  *
@@ -30,6 +32,7 @@ import { startGateServer, envFor } from '../ops/pre-push-gate.mjs'
 import { refuseUnlessThePortIsFree } from './lib/port-is-ours.mjs'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 assertNotProduction()
 
@@ -100,8 +103,30 @@ async function judge(page, label, path) {
 }
 
 const stamp = Date.now().toString(36)
-const made = { userId: null, memberId: null }
+const made = { userIds: [], memberIds: [] }
 let stopServer = null
+
+/**
+ * The person this drive signs in as at one width: an admin and a manager of the night's organisation, recorded for the
+ * finally before anything else can fail. Since AUTH-03 a fresh admin's sign-in opens only /admin/enrol-2fa;
+ * lib/enrolled-admin.mjs enrols it through the real form, and an enrolled admin's next sign-in asks for a code, so each
+ * width signs in a person of its own.
+ */
+async function makePerson(label, organisationId) {
+  const email = `w5-engine-pages-${stamp}-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const user = await db.auth.admin.createUser({ email, password, email_confirm: true })
+  if (user.error) throw new Error(`create the auth user: ${user.error.message}`)
+  const id = user.data.user.id
+  made.userIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'Window 5 engine pages drive', display_name: 'Window 5 engine pages drive', is_verified: true })
+  const granted = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Window 5 engine pages drive' })
+  if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
+  const member = await db.from('organisation_members').insert({ organisation_id: organisationId, user_id: id, role: 'manager' }).select('id').single()
+  if (member.error) throw new Error(`make the drive a manager of the night's organisation: ${member.error.message}`)
+  made.memberIds.push(member.data.id)
+  return { email, password }
+}
 try {
   mkdirSync(OUT, { recursive: true })
 
@@ -127,19 +152,6 @@ try {
   check('a TEST night to read the report of', Boolean(night?.id && night?.organisation_id), JSON.stringify(night))
   if (!night) throw new Error('no ended TEST night with an organisation')
   console.log(`${TAG} the report read is /dashboard/events/${night.id}/report (${kept?.[0] ? 'a kept report' : 'no kept report yet'})`)
-
-  /* ---- the one person this drive signs in as ---------------------------------------------------------------- */
-  const email = `w5-engine-pages-${stamp}@eventlinqs.test`
-  const password = `${randomUUID()}Aa1`
-  const user = await db.auth.admin.createUser({ email, password, email_confirm: true })
-  if (user.error) throw new Error(`create the auth user: ${user.error.message}`)
-  made.userId = user.data.user.id
-  await db.from('profiles').upsert({ id: made.userId, email, full_name: 'Window 5 engine pages drive', display_name: 'Window 5 engine pages drive', is_verified: true })
-  const granted = await db.from('admin_users').insert({ id: made.userId, role: 'super_admin', display_name: 'Window 5 engine pages drive' })
-  if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
-  const member = await db.from('organisation_members').insert({ organisation_id: night.organisation_id, user_id: made.userId, role: 'manager' }).select('id').single()
-  if (member.error) throw new Error(`make the drive a manager of the night's organisation: ${member.error.message}`)
-  made.memberId = member.data.id
 
   await refuseUnlessThePortIsFree(PORT, 'before the engine pages drive server was started', 'pass --port= for one this window owns')
   mkdirSync('.tmp', { recursive: true })
@@ -168,15 +180,9 @@ try {
       check(`${vp.label} /go lists each live post through its counted hop only`, hrefs.every((h) => !/^https?:/.test(h ?? '') || h.includes('eventlinqs')), `${pressLinks.length} /go/ link(s), none pressed`)
       if (vp.label === '390') console.log(`${TAG} /go says: ${go.text.replace(/\s+/g, ' ').slice(0, 300)}`)
 
-      await page.goto('/admin/login', { waitUntil: 'domcontentloaded', timeout: 180000 })
-      await page.locator('input[name="email"]').fill(email)
-      await page.locator('input[name="password"]').fill(password)
-      await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-      await page.locator('button[type="submit"]').click()
-      await page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
-      const signedIn = !new URL(page.url()).pathname.endsWith('/admin/login')
-      check(`${vp.label} the drive signed in`, signedIn, `at ${new URL(page.url()).pathname}`)
-      if (signedIn) {
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makePerson(vp.label, night.organisation_id))
+      check(`${vp.label} the drive signed in and enrolled`, signedIn.ok, `${signedIn.detail} (landed ${signedIn.landed})`)
+      if (signedIn.ok) {
         const today = await judge(page, vp.label, '/admin/today')
         if (vp.label === '1440') console.log(`${TAG} /admin/today says: ${today.text.replace(/\s+/g, ' ').slice(0, 600)}`)
         const growth = await judge(page, vp.label, '/admin/growth')
@@ -197,12 +203,14 @@ try {
 } finally {
   if (stopServer) await stopServer()
   try {
-    if (made.memberId) await db.from('organisation_members').delete().eq('id', made.memberId)
-    if (made.userId) {
-      await db.from('admin_users').delete().eq('id', made.userId)
-      await tearDownAccountOrFailTheRun(db, made.userId)
+    for (const id of made.memberIds) await db.from('organisation_members').delete().eq('id', id)
+    for (const id of made.userIds) {
+      await db.from('admin_users').delete().eq('id', id)
+      await tearDownAccountOrFailTheRun(db, id)
     }
-    const { count } = await db.from('organisation_members').select('id', { count: 'exact', head: true }).eq('user_id', made.userId ?? '00000000-0000-0000-0000-000000000000')
+    const { count } = made.userIds.length
+      ? await db.from('organisation_members').select('id', { count: 'exact', head: true }).in('user_id', made.userIds)
+      : { count: 0 }
     check('nothing the drive made is left', (count ?? 0) === 0, `${count ?? 0} membership row(s) left`)
   } catch (error) {
     check('nothing the drive made is left', false, `cleanup failed: ${error instanceof Error ? error.message : String(error)}`)

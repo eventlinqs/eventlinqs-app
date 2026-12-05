@@ -4,7 +4,8 @@
  *
  *   node --env-file=.env.local scripts/verify/admin-collected-pages-drive.mjs http://localhost:3344 (localhost, not 127.0.0.1: next dev refuses its own chunks to another origin)
  *
- * Signs in as a throwaway TEST admin (made here, removed in the finally, as admin-tables-fit-drive.mjs does), opens
+ * Signs in as a throwaway TEST admin per width, enrolled through the real two factor form by lib/enrolled-admin.mjs
+ * (since AUTH-03 an un-enrolled admin reaches only /admin/enrol-2fa; made here, removed in the finally), opens
  * the exception queue and the source register at each width, and judges what a person meets: the three sections
  * (the queue, the partner feed form, the register) are there; nothing is wider than the screen; every control in the
  * partner feed form has a label; and every link the page draws answers 200 or a redirect. A full page screenshot of
@@ -18,6 +19,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { assertNotProduction } from '../lib/production-write-preflight.mjs'
 import { tearDownAccountOrFailTheRun } from './lib/teardown-account.mjs'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 assertNotProduction()
 
@@ -45,19 +47,28 @@ function check(name, ok, detail = '') {
 }
 
 mkdirSync(OUT, { recursive: true })
-const created = { userId: null }
-try {
-  const stamp = Date.now()
-  const email = `w4-collected-pages-${stamp}@eventlinqs.test`
+const created = { userIds: [] }
+
+/**
+ * One throwaway TEST admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh
+ * admin's sign-in opens only /admin/enrol-2fa; lib/enrolled-admin.mjs enrols it through the real form, and an
+ * enrolled admin's next sign-in asks for a code, so each browser context signs in an admin of its own.
+ */
+async function makeAdmin(label) {
+  const email = `w4-collected-pages-${label}-${Date.now()}@eventlinqs.test`
   const password = `${randomUUID()}Aa1`
   const made = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (made.error) throw new Error(`create the admin auth user: ${made.error.message}`)
-  created.userId = made.data.user.id
-  const profile = await db.from('profiles').upsert({ id: created.userId, email, full_name: 'Window 4 collected pages drive', display_name: 'Window 4 collected pages drive', is_verified: true })
+  const id = made.data.user.id
+  created.userIds.push(id)
+  const profile = await db.from('profiles').upsert({ id, email, full_name: 'Window 4 collected pages drive', display_name: 'Window 4 collected pages drive', is_verified: true })
   if (profile.error) throw new Error(`write the admin profile: ${profile.error.message}`)
-  const granted = await db.from('admin_users').insert({ id: created.userId, role: 'super_admin', display_name: 'Window 4 collected pages drive' })
+  const granted = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Window 4 collected pages drive' })
   if (granted.error) throw new Error(`grant the admin role: ${granted.error.message}`)
+  return { email, password }
+}
 
+try {
   const { count: waitingInDb, error: countError } = await db.from('listing_candidates').select('id', { count: 'exact', head: true }).eq('status', 'waiting')
   if (countError) throw new Error(`count TEST's waiting rows: ${countError.message}`)
   console.log(`${TAG} TEST holds ${waitingInDb} waiting row(s), read before the page`)
@@ -68,14 +79,9 @@ try {
     for (const vp of VIEWPORTS) {
       const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, isMobile: vp.width < 768, hasTouch: vp.width < 768, locale: 'en-AU' })
       const page = await context.newPage()
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 180000 })
-      await page.locator('input[name="email"]').fill(email)
-      await page.locator('input[name="password"]').fill(password)
-      await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, { timeout: 60000 })
-      await page.locator('button[type="submit"]').click()
-      await page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 120000 }).catch(() => {})
-      if (new URL(page.url()).pathname.endsWith('/admin/login')) {
-        check(`${vp.label} the drive signed in`, false, 'admin sign-in refused; nothing was judged at this width')
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+      check(`${vp.label} the drive signed in and enrolled`, signedIn.ok, `${signedIn.detail} (landed ${signedIn.landed})`)
+      if (!signedIn.ok) {
         await context.close()
         continue
       }
@@ -156,15 +162,15 @@ try {
     await browser.close()
   }
 } finally {
-  try {
-    if (created.userId) {
-      const gone = await db.from('admin_users').delete().eq('id', created.userId)
+  for (const id of created.userIds) {
+    try {
+      const gone = await db.from('admin_users').delete().eq('id', id)
       if (gone.error) console.error(`${TAG} cleanup: admin_users row: ${gone.error.message}`)
-      await tearDownAccountOrFailTheRun(db, created.userId)
+      await tearDownAccountOrFailTheRun(db, id)
+    } catch (error) {
+      console.error(`${TAG} cleanup failed: ${error.message}`)
+      failures += 1
     }
-  } catch (error) {
-    console.error(`${TAG} cleanup failed: ${error.message}`)
-    failures += 1
   }
 }
 

@@ -65,6 +65,7 @@ import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 import {
   PLATFORM_NOTIFY_MAX_EMAIL_ATTEMPTS,
   PLATFORM_ORDER_ALERTS_PER_DAY,
@@ -416,29 +417,24 @@ if (phase === 'render') {
   const rows = await mine()
   check('render.rows-exist', rows.length > 0, `${rows.length} lane C row(s) for the feed to show`)
 
-  const adminEmail = `ux3-carry-${Date.now().toString(36)}@eventlinqs.test`
-  const adminPassword = `${randomUUID()}Aa1`
-  let adminUserId = null
+  // One admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's
+  // sign-in opens only /admin/enrol-2fa and /admin/notifications sends it back there; lib/enrolled-admin.mjs enrols
+  // it through the real form, and an enrolled admin's next sign-in asks for a code, so each context has its own.
+  const adminUserIds = []
   let browser = null
-  try {
-    const created = await db.auth.admin.createUser({
-      email: adminEmail,
-      password: adminPassword,
-      email_confirm: true,
-    })
+  const makeAdmin = async (label) => {
+    const email = `ux3-carry-${Date.now().toString(36)}-${label}@eventlinqs.test`
+    const password = `${randomUUID()}Aa1`
+    const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
     if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
-    adminUserId = created.data.user.id
-    await db.from('profiles').upsert({
-      id: adminUserId,
-      email: adminEmail,
-      full_name: 'Lane C Carry Proof',
-      display_name: 'Lane C Carry Proof',
-      is_verified: true,
-    })
-    const { error: auErr } = await db
-      .from('admin_users')
-      .insert({ id: adminUserId, role: 'super_admin', display_name: 'Lane C Carry Proof' })
+    const id = created.data.user.id
+    adminUserIds.push(id)
+    await db.from('profiles').upsert({ id, email, full_name: 'Lane C Carry Proof', display_name: 'Lane C Carry Proof', is_verified: true })
+    const { error: auErr } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'Lane C Carry Proof' })
     if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
+    return { email, password }
+  }
+  try {
 
     browser = await chromium.launch()
     for (const vp of [
@@ -453,29 +449,12 @@ if (phase === 'render') {
         hasTouch: vp.width < 1024,
       })
       const page = await ctx.newPage()
-      await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-      await page.locator('input[name="email"]').fill(adminEmail)
-      await page.locator('input[name="password"]').fill(adminPassword)
-      const submit = page.locator('button[type="submit"]')
-      await submit.waitFor({ state: 'visible', timeout: 30000 })
-      await page.waitForFunction(() => !document.querySelector('button[type="submit"]')?.disabled, undefined, {
-        timeout: 30000,
-      })
-      await submit.click()
-      await Promise.race([
-        page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-        page
-          .waitForFunction(
-            () =>
-              [...document.querySelectorAll('[role=alert]')].some((e) => (e.textContent ?? '').trim().length > 0),
-            undefined,
-            { timeout: 60000 },
-          )
-          .catch(() => {}),
-      ])
-      if (new URL(page.url()).pathname.endsWith('/admin/login')) {
+      // The helper waits for the submit to hydrate and the form's client side move to finish, then completes
+      // enrolment through the real form; a refusal comes back as what the page said.
+      const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+      if (!signedIn.ok) {
         const shown = await page.locator('[role=alert]').allInnerTexts().catch(() => [])
-        check(`render.${vp.label}.login`, false, `admin sign-in refused: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
+        check(`render.${vp.label}.login`, false, `${signedIn.detail} at ${signedIn.landed}: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
         await ctx.close()
         continue
       }
@@ -514,9 +493,9 @@ if (phase === 'render') {
     }
   } finally {
     if (browser) await browser.close()
-    if (adminUserId) {
-      await db.from('admin_users').delete().eq('id', adminUserId)
-      await db.auth.admin.deleteUser(adminUserId).catch(() => {})
+    for (const id of adminUserIds) {
+      await db.from('admin_users').delete().eq('id', id)
+      await db.auth.admin.deleteUser(id).catch(() => {})
     }
   }
   finish()

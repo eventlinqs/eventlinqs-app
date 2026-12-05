@@ -6,8 +6,12 @@
  * The admin signs in through the REAL /admin/login flow. The fixture admin is
  * created without a TOTP secret, which is the product's own documented
  * first-login bootstrap (src/app/admin/actions.ts: an un-enrolled admin is
- * signed in and sent to enrolment, and issueTwoFactorProof still runs). No gate
- * is bypassed and no code is modified. The account is deleted afterwards.
+ * signed in and sent to enrolment, and issueTwoFactorProof still runs), and
+ * since AUTH-03 that admin reaches only /admin/enrol-2fa, so
+ * scripts/verify/lib/enrolled-admin.mjs completes enrolment through the real
+ * form before the feed is read: one admin per width, because an enrolled admin's
+ * next sign-in asks for a code. No gate is bypassed and no code is modified.
+ * Each account is deleted afterwards.
  *
  * The rows it reads are the ones the earlier drive produced by signing up,
  * creating an organisation and publishing an event through the real forms. This
@@ -23,6 +27,7 @@ import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { chromium } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
+import { signInEnrolledAdmin } from './lib/enrolled-admin.mjs'
 
 const args = process.argv.slice(2)
 let out = 'C:/dev/EVIDENCE/UX3'
@@ -71,31 +76,26 @@ check('ux3.4.rows.exist', (rows ?? []).length > 0, `${(rows ?? []).length} notif
 
 // GENERATED PER RUN, never a literal. A fixture password written into a file is
 // still a password written into a file.
-const adminEmail = `ux3-admin-${Date.now().toString(36)}@eventlinqs.test`
-const adminPassword = `${randomUUID()}Aa1`
-let adminUserId = null
+// One admin per width, recorded for the finally before anything else can fail. Since AUTH-03 a fresh admin's sign-in
+// opens only /admin/enrol-2fa and /admin/notifications sends it back there; lib/enrolled-admin.mjs enrols it through
+// the real form, and an enrolled admin's next sign-in asks for a code, so each context signs in an admin of its own.
+const adminUserIds = []
 let browser = null
 
-try {
-  const created = await db.auth.admin.createUser({
-    email: adminEmail,
-    password: adminPassword,
-    email_confirm: true,
-  })
+async function makeAdmin(label) {
+  const email = `ux3-admin-${Date.now().toString(36)}-${label}@eventlinqs.test`
+  const password = `${randomUUID()}Aa1`
+  const created = await db.auth.admin.createUser({ email, password, email_confirm: true })
   if (created.error) throw new Error(`create admin auth user: ${created.error.message}`)
-  adminUserId = created.data.user.id
-  await db.from('profiles').upsert({
-    id: adminUserId,
-    email: adminEmail,
-    full_name: 'UX3 Feed Proof',
-    display_name: 'UX3 Feed Proof',
-    is_verified: true,
-  })
-  const { error: auErr } = await db
-    .from('admin_users')
-    .insert({ id: adminUserId, role: 'super_admin', display_name: 'UX3 Feed Proof' })
+  const id = created.data.user.id
+  adminUserIds.push(id)
+  await db.from('profiles').upsert({ id, email, full_name: 'UX3 Feed Proof', display_name: 'UX3 Feed Proof', is_verified: true })
+  const { error: auErr } = await db.from('admin_users').insert({ id, role: 'super_admin', display_name: 'UX3 Feed Proof' })
   if (auErr) throw new Error(`admin_users insert: ${auErr.message}`)
+  return { email, password }
+}
 
+try {
   browser = await chromium.launch()
   for (const vp of VIEWPORTS) {
     const ctx = await browser.newContext({
@@ -115,53 +115,16 @@ try {
     })
     page.on('pageerror', (e) => console.log(`    pageerror ${String(e).slice(0, 160)}`))
 
-    await page.goto(`${BASE}/admin/login`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    await page.locator('input[name="email"]').fill(adminEmail)
-    await page.locator('input[name="password"]').fill(adminPassword)
-    // The submit is disabled until hydration, deliberately, so no native GET can
-    // ever carry the password. Wait for that rather than racing it.
-    const submit = page.locator('button[type="submit"]')
-    await submit.waitFor({ state: 'visible', timeout: 30000 })
-    await page.waitForFunction(
-      () => !document.querySelector('button[type="submit"]')?.disabled,
-      undefined,
-      { timeout: 30000 },
-    )
-    await submit.click()
-    /*
-     * Settle on the first REAL outcome: the redirect, or a refusal a person can
-     * READ.
-     *
-     * "A refusal a person can read" is the whole point and the first version of
-     * this got it wrong. It raced on `[role=alert]` EXISTING, and an empty
-     * `[role=alert]` is already on the login page, so the race resolved
-     * instantly, the URL was still /admin/login because the action was still in
-     * flight, and the script reported "admin sign-in refused: NOTHING SHOWN"
-     * three times against a sign-in that works. A harness that resolves on an
-     * empty element indicts the product for its own impatience.
-     *
-     * So the second half waits for an alert with TEXT IN IT.
-     */
-    await Promise.race([
-      page.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 60000 }).catch(() => {}),
-      page
-        .waitForFunction(
-          () =>
-            [...document.querySelectorAll('[role=alert]')].some(
-              (e) => (e.textContent ?? '').trim().length > 0,
-            ),
-          undefined,
-          { timeout: 60000 },
-        )
-        .catch(() => {}),
-    ])
-    if (new URL(page.url()).pathname.endsWith('/admin/login')) {
+    // The helper waits for the submit to hydrate (no native GET may carry the password) and for the form's own
+    // client side move to finish, then completes enrolment; a refusal comes back as what the page said.
+    const signedIn = await signInEnrolledAdmin(page, BASE, await makeAdmin(vp.label))
+    if (!signedIn.ok) {
       const shown = await page
         .locator('[role=alert]')
         .allInnerTexts()
         .catch(() => [])
       await page.screenshot({ path: join(out, `admin-login-refused-${vp.label}.png`), fullPage: true })
-      check(`ux3.4.${vp.label}.login`, false, `admin sign-in refused: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
+      check(`ux3.4.${vp.label}.login`, false, `${signedIn.detail} at ${signedIn.landed}: ${shown.join(' // ') || 'NOTHING SHOWN'}`)
       await ctx.close()
       continue
     }
@@ -221,9 +184,9 @@ try {
   }
 } finally {
   if (browser) await browser.close()
-  if (adminUserId) {
-    await db.from('admin_users').delete().eq('id', adminUserId)
-    await db.auth.admin.deleteUser(adminUserId).catch(() => {})
+  for (const id of adminUserIds) {
+    await db.from('admin_users').delete().eq('id', id)
+    await db.auth.admin.deleteUser(id).catch(() => {})
   }
   writeFileSync(join(out, 'ux3-admin-feed-report.json'), JSON.stringify({ base: BASE, checks, failures }, null, 2))
 }

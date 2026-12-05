@@ -29,6 +29,15 @@ describe('the register read by machine', () => {
     expect(appliesTo(bp)).toBe(false)
     expect(appliesTo(bp, 'BookedProof')).toBe(true)
   })
+  it('reads a path whole when its extension starts with a shorter one: .tsx is not .ts, .json is not .js (row 81)', () => {
+    // EL COMPLETION, 5 December 2026: row 74 named tests/component/claim-link-on-listing.test.tsx and the reader took
+    // tests/component/claim-link-on-listing.test.ts, a file that does not exist, so a true row would fail the guard.
+    const [r] = parseRows(sheet(['18. CONFIRMED DEFECT. X. Regression test: tests/component/claim-link-on-listing.test.tsx, tests/unit/a.test.ts; Guard: scripts/guards/lib/plan.json; Production evidence: read; Applies: all. Status: VERIFIED IN PRODUCTION.']))
+    expect(r.tests).toEqual(['tests/component/claim-link-on-listing.test.tsx', 'tests/unit/a.test.ts'])
+    expect(r.guards).toEqual(['scripts/guards/lib/plan.json'])
+    const exact = disk(['tests/component/claim-link-on-listing.test.tsx', 'tests/unit/a.test.ts', 'scripts/guards/lib/plan.json'])
+    expect(judgeRows([r], exact).faults).toEqual([])
+  })
 })
 
 describe('red: the guard fails', () => {
