@@ -39,6 +39,8 @@ import { conversationOf, type ConversationMessage } from './conversation'
 import { isLifecycleKey, lifecycleStillAsks } from './lifecycle-letters'
 import { eventSlugOf, letterExpiry } from './event-validity'
 import { decisionWords, readContactPolicy, type PolicyRule } from './contact-policy'
+import { changedPageWords, pageAtSend } from './send-recheck'
+import type { Fetcher } from '@/lib/listings/collect-run'
 
 type Admin = SupabaseClient<Database>
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
@@ -331,6 +333,10 @@ export async function runOutreachSender(
      * path for the letter he pressed, with every check below, never a second path. Absent, the run takes the queue.
      */
     only?: readonly string[]
+    /** How a published page is read again before a live letter leaves (./send-recheck.ts); absent, the platform's fetch. */
+    pageFetcher?: Fetcher
+    /** The polite wait between a site's robots.txt and its page; tests pass 0. */
+    pagePauseMs?: number
   },
 ): Promise<SenderReport> {
   const sender = await db.from('outreach_sender').select('mode, from_address, test_domain, send_days, send_from_minute, send_until_minute').eq('id', true).single()
@@ -477,6 +483,26 @@ export async function runOutreachSender(
       await db.from('outreach_touches').update({ state: 'void', void_reason: tooClose }).eq('id', t.id).eq('state', 'queued')
       report.refused.push({ id: t.id, reason: tooClose })
       continue
+    }
+    // THE PAGE, READ AGAIN AT THE MINUTE IT WOULD LEAVE (the organiser acquisition order of 5 December 2026, A1;
+    // ./send-recheck.ts): on a live send to an outside address, a message that is not an answer to theirs goes only while
+    // the page its address was cleared on still carries the basis. A changed page voids the letter and unticks the
+    // address for the engine's own turn; a page not read this minute leaves it queued. Never sent on a guess.
+    if (mode === 'live' && hoursApply && !receivedAt && !ACT_NOW_KEYS.has(t.outreach_templates?.key ?? '')) {
+      const page = await pageAtSend(db, deps.pageFetcher ?? (fetch as unknown as Fetcher), t.contact_id, deps.pagePauseMs ?? 1000)
+      if (page.state === 'unread') {
+        report.refused.push({ id: t.id, reason: `its page could not be read again: ${page.why}; not sent on a guess` })
+        continue
+      }
+      if (page.state === 'changed') {
+        const why = changedPageWords(page.why)
+        await db.from('outreach_touches').update({ state: 'void', void_reason: why }).eq('id', t.id).eq('state', 'queued')
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit', day: '2-digit' }).format(deps.now)
+        const untick = await db.from('organiser_contacts').update({ no_marketing_statement_checked: false, engine_check_note: why, engine_checked_on: day }).eq('id', t.contact_id)
+        // The letter is void either way; an address left ticked is read again at its next letter's send, so nothing goes.
+        report.refused.push({ id: t.id, reason: untick.error ? `${why}; the address could not be unticked: ${untick.error.message}` : why })
+        continue
+      }
     }
     // The claim: the database runs every check here, or refuses and the message stays queued.
     // ITS ADDRESS FIRST (law 33 (a)): a message whose type has no address is refused before it is claimed, never sent
