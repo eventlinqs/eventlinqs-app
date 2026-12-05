@@ -178,6 +178,9 @@
  *                              headers to the provider, the List-Unsubscribe-Post value is
  *                              the exact specified bytes, the address those headers name is
  *                              a route that answers POST, and GET on it withdraws nothing
+ *   lessons-register         LAW 57: every lessons register row applying to EventLinqs at
+ *                              QUALIFIED or later names a regression test and a guard that
+ *                              exist, and production evidence where its status claims it
  *   consent-dates-are-zoned  no date a person reads on a consent, audience or
  *                              marketing surface is assembled from UTC getters,
  *                              formatted without naming a time zone, or cut out of
@@ -3538,6 +3541,11 @@ const GUARDS = [
   // Vercel refused the preview ('Builder returned invalid routes: should NOT have more than 16 items'); every route
   // next.config.ts hands Vercel is judged against Vercel's published schema limits before any push.
   'scripts/guards/vercel-route-limits.mjs',
+
+  // LAW 57, refined by the founder on 5 December 2026, 08:47 (rule 3 of docs/engineering/ENGINEERING-LESSONS-REGISTER.md):
+  // a lessons register row that applies to EventLinqs at QUALIFIED or later names a regression test and a guard that
+  // exist, and one claiming production carries its production evidence; enforced here, not remembered.
+  'scripts/guards/lessons-register.mjs',
 
   // Close-out F2.1. The generalisation of five lost deployments: the build host
   // is not a developer machine, and every build-time script says which of docs,

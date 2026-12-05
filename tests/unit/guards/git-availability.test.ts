@@ -117,9 +117,15 @@ describe('every git reader in this repository reaches the one sentence', () => {
    * reader reaches the shared sentence rather than inventing a ninth.
    *
    * It did exactly that on the commit that added the eighth.
+   *
+   * NINE since 5 December 2026: scripts/guards/lessons-register.mjs (LAW 57) asks
+   * git which paths a sparse checkout leaves out (ls-files -t), only when the
+   * register is missing on disk, and says "no git" through noGitLine. It turned
+   * this red on its first heavy run (heavy/el-complete, run 47458686303), as
+   * intended, and the case below proves it reaches the shared sentence.
    */
-  test('there are eight of them, and the count is the answer F2.4 asks for', () => {
-    expect(gitReaders).toHaveLength(8)
+  test('there are nine of them, and the count is the answer F2.4 asks for', () => {
+    expect(gitReaders).toHaveLength(9)
   })
 
   test.each(gitReaders)('%s reaches lib/git-availability.mjs', (entry) => {
