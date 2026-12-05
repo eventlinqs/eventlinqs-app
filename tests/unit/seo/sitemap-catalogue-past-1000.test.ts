@@ -59,9 +59,24 @@ describe('the sitemap reads every row past the server ceiling', () => {
     expect(r.rows.find((row) => row.path.endsWith(pad(3)))?.lastModified).toBeNull()
   })
   it('1,200 events at 1,200 venues are 1,200 venue pages', async () => {
-    const r = await readVenueCatalogue(client((i) => ({ venue_name: `Venue ${pad(i)}`, updated_at: '2026-11-05T00:00:00Z' })))
+    const r = await readVenueCatalogue(client((i) => ({ venue_name: `Venue ${pad(i)}`, updated_at: '2026-11-05T00:00:00Z', start_date: '2099-01-01T09:00:00Z', end_date: '2099-01-01T12:00:00Z', timezone: 'Australia/Melbourne' })))
     expect(r.error).toBeNull()
     expect(r.rows).toHaveLength(ROWS)
+  })
+  it('names only venues of nights still listed, as the event family does (run 47469963231, /venues/170-russell)', async () => {
+    // Even rows are venues whose one night ended in 2020; odd rows have a night ahead.
+    const r = await readVenueCatalogue(
+      client((i) => ({
+        venue_name: `Venue ${pad(i)}`,
+        updated_at: '2026-11-05T00:00:00Z',
+        start_date: i % 2 === 0 ? '2020-01-01T09:00:00Z' : '2099-01-01T09:00:00Z',
+        end_date: i % 2 === 0 ? '2020-01-01T12:00:00Z' : '2099-01-01T12:00:00Z',
+        timezone: 'Australia/Melbourne',
+      })),
+    )
+    expect(r.error).toBeNull()
+    expect(r.rows).toHaveLength(ROWS / 2)
+    expect(r.rows.every((row) => Number(row.path.slice(-5)) % 2 === 1)).toBe(true)
   })
   it('the organiser catalogue reads past the ceiling too', async () => {
     const r = await readOrganiserCatalogue({
