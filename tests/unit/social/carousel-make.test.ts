@@ -133,11 +133,11 @@ describe('the record it hands to the creative intake', () => {
     misfits: new Map([['facebook', null], ['instagram', null]]),
   }
 
-  it('names its eight nights once each, with the facts the guide holds, its finished files in order and the city guide as its destination', () => {
+  it("names its eight nights once each, with the facts the guide holds, its finished files in order and the post's own page as its destination", () => {
     expect(record.eventIds).toHaveLength(8)
     expect(record.facts.map((f) => f.eventId)).toEqual(record.eventIds)
     expect(record.images).toHaveLength(10)
-    expect(record.link).toBe(`${ORIGIN}/city/melbourne`)
+    expect(record.link).toBe(`${ORIGIN}/ig`)
     expect(record.objective).toBe('engagement')
     expect(record.preferredAt).toBe(POST.toISOString())
   })

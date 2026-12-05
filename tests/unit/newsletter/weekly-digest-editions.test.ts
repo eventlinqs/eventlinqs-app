@@ -70,7 +70,7 @@ const call = async (iso: string, query = '') => {
   vi.setSystemTime(new Date(iso))
   const { GET } = await import('@/app/api/cron/weekly-digest/route')
   const res = await GET(new NextRequest(`https://www.eventlinqs.com.au/api/cron/weekly-digest${query}`))
-  return (await res.json()) as { ok: boolean; skipped?: string; cities?: { city: string; sent?: number; skipped?: string }[] }
+  return (await res.json()) as { ok: boolean; outcome?: string; skipped?: string; cities?: { city: string; sent?: number; skipped?: string }[] }
 }
 
 beforeEach(() => {
@@ -122,10 +122,40 @@ describe('the weekly digest route sends each edition at its own time, once, with
     expect(s.rows).toEqual([expect.objectContaining({ id: 'row-open', recipient_count: 1, completed_at: expect.any(String) })])
   })
 
+  /*
+   * THE NEXT WEEK'S EDITION GOES (master order item 8, 5 December 2026). Production's digest_sends: Melbourne's THE WEEK
+   * went on Wed 25 Nov and not on Wed 2 Dec; both cities' THE WEEKEND went on Fri 27 Nov and neither on Fri 4 Dec. The
+   * window was counted in UTC days ("now.getTime() - (IDEMPOTENCE_WINDOW_DAYS - 1) days ... toISOString().slice(0, 10)"):
+   * at 07:00 in Melbourne the UTC day is the day before, so six days back was last week's edition day, and last week's
+   * completed row read as this week's ('already_sent_this_period'). Red on c7841aa6b and on main f28ab9f54.
+   */
+  it("next week's edition goes although last week's row is complete: THE WEEK, Wednesday to Wednesday", async () => {
+    await call('2026-11-24T20:00:00Z')
+    const out = await call('2026-12-01T20:00:00Z')
+    expect(out.cities).toEqual([expect.objectContaining({ city: 'geelong', sent: 1 })])
+    expect(s.rows.map((r) => `${r.edition} ${r.period_start}`)).toEqual(['week 2026-11-25', 'week 2026-12-02'])
+  })
+
+  it("next week's THE WEEKEND goes although last Friday's row is complete (production, 4 December 2026)", async () => {
+    await call('2026-11-26T20:00:00Z')
+    const out = await call('2026-12-03T20:00:00Z')
+    expect(out.cities).toEqual([expect.objectContaining({ city: 'geelong', sent: 1 })])
+    expect(s.rows.map((r) => `${r.edition} ${r.period_start}`)).toEqual(['weekend 2026-11-27', 'weekend 2026-12-04'])
+  })
+
+  it("the same edition's later firings that morning still find its row, to 10:59 in Melbourne", async () => {
+    await call('2026-12-03T20:00:00Z')
+    const again = await call('2026-12-03T23:59:00Z')
+    expect(again.cities).toEqual([{ city: 'geelong', skipped: 'already_sent_this_period' }])
+    expect(s.sent).toHaveLength(1)
+  })
+
   it('outside the morning, or on another day, nothing is sent and nothing is written', async () => {
     for (const at of ['2026-11-25T22:00:00Z', '2026-11-24T19:00:00Z', '2026-11-21T20:00:00Z']) {
       const out = await call(at)
       expect(out.skipped).toBe('not_the_hour')
+      // The run says it was not due, so the run ledger never reads it as a send (master order item 7).
+      expect(out.outcome).toBe('NOT_DUE')
     }
     expect(s.sent).toHaveLength(0)
     expect(s.rows).toHaveLength(0)

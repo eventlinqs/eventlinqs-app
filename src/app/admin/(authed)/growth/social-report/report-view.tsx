@@ -6,6 +6,7 @@ import { getCity } from '@/lib/cities/data'
 import type { Decision, SocialReportPage } from '@/lib/growth/social-report'
 import { weekOf } from '@/lib/growth/weekly-math'
 import { KIND_NAMES, PLATFORM_METRICS, PLATFORMS, type EnteredTotals, type PieceReport, type Platform, type PlatformMetric, type WeekCounted } from '@/lib/growth/social-report-math'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 /**
  * THE WEEKLY SOCIAL REPORT ON ONE SCREEN (J16, J17, G1 to G5, K14). Two sections that never share a figure: what
@@ -169,9 +170,9 @@ function PieceCard({ p, campaignId, readAtDefault, enterFigure }: { p: PieceRepo
             Read at
             <input name="readAt" type="datetime-local" required defaultValue={readAtDefault} className="min-h-11 rounded-md bg-[var(--admin-paper)] px-2 text-[var(--admin-ink)]" />
           </label>
-          <button type="submit" className="min-h-11 self-end rounded-md bg-[var(--brand-accent)] px-3 font-semibold text-[#0A1628]">
+          <PendingButton pending="Keeping" className="min-h-11 self-end rounded-md bg-[var(--brand-accent)] px-3 font-semibold text-[#0A1628]">
             Keep figure
-          </button>
+          </PendingButton>
         </form>
       ) : null}
     </li>
@@ -387,12 +388,12 @@ export function SocialReportView({
                         <form action={decide} className="mt-3 flex flex-wrap gap-2">
                           <input type="hidden" name="campaign" value={r.campaign.id} />
                           <input type="hidden" name="rule" value={rec.rule} />
-                          <button type="submit" name="decision" value="approved" className="min-h-11 rounded-md bg-[var(--brand-accent)] px-4 text-sm font-semibold text-[#0A1628]">
+                          <PendingButton pending="Approving" name="decision" value="approved" className="min-h-11 rounded-md bg-[var(--brand-accent)] px-4 text-sm font-semibold text-[#0A1628]">
                             Approve
-                          </button>
-                          <button type="submit" name="decision" value="declined" className="min-h-11 rounded-md border border-[var(--admin-line-strong)] px-4 text-sm text-[var(--admin-ink)]">
+                          </PendingButton>
+                          <PendingButton pending="Declining" name="decision" value="declined" className="min-h-11 rounded-md border border-[var(--admin-line-strong)] px-4 text-sm text-[var(--admin-ink)]">
                             Decline
-                          </button>
+                          </PendingButton>
                         </form>
                       )}
                     </li>

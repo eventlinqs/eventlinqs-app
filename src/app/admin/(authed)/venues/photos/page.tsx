@@ -5,6 +5,7 @@ import { recordAuditEvent } from '@/lib/admin/audit'
 import { venueMediaDeps } from '@/lib/venues/venue-images'
 import { unmatchedCandidateCount, waitingVenuePhotos, type WaitingPhoto, type WaitingVenue } from '@/lib/venues/venue-photo-queue'
 import { approveVenuePhotoAction, refuseVenuePhotoAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -77,12 +78,11 @@ function ApproveForm({ p, venue, primary }: { p: WaitingPhoto; venue: string; pr
           <input id={`q-${p.id}`} name="quality" type="number" min={0} max={100} step={1} required className="min-h-[44px] rounded-md border border-[var(--admin-line)] bg-[var(--admin-paper)] px-2 text-sm text-[var(--admin-ink)]" />
         </>
       )}
-      <button
-        type="submit"
+      <PendingButton pending="Approving"
         className={`${CONTROL} w-full justify-center rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:border-emerald-300/60`}
       >
         {primary ? `Approve for ${venue}` : 'Approve as another photo'}
-      </button>
+      </PendingButton>
     </form>
   )
 }
@@ -95,12 +95,11 @@ function RefuseForm({ p }: { p: WaitingPhoto }) {
         Why it is refused
       </label>
       <input id={`r-${p.id}`} name="reason" required minLength={3} maxLength={200} placeholder="Why it is refused" className="min-h-[44px] rounded-md border border-[var(--admin-line)] bg-[var(--admin-paper)] px-2 text-xs text-[var(--admin-ink)]" />
-      <button
-        type="submit"
+      <PendingButton pending="Refusing"
         className={`${CONTROL} w-full justify-center rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint-strong)] px-3 py-2 text-xs font-medium text-[var(--admin-ink)] transition hover:border-amber-300/40 hover:text-amber-800`}
       >
         Refuse
-      </button>
+      </PendingButton>
     </form>
   )
 }

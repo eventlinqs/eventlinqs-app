@@ -137,7 +137,8 @@ describe("the carousel's design, in the locked look", () => {
     expect(ask.three.map((r) => r.when.split(' ')[0])).toEqual(['Mon', 'Tue', 'Wed'])
     expect(out!.captions.instagram).toContain('link in our bio')
     expect(out!.captions.facebook).toContain(goHop('https://www.eventlinqs.com.au', 'facebook'))
-    expect(out!.link).toBe('https://www.eventlinqs.com.au/city/melbourne')
+    // The post's own page (/ig, named /ig?piece=<id> at the handoff): exactly its nights, never a guide that folds some.
+    expect(out!.link).toBe('https://www.eventlinqs.com.au/ig')
     expect(out!.short).toEqual([])
     // A feature slide with no permitted photograph of its own is drawn in type, never with a borrowed one; none prints a credit.
     expect(out!.slides.slice(1, -1).every((s) => s.t === 'feature' && s.photo === null && s.credit === null)).toBe(true)

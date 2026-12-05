@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IntakeImage, IntakeInput, RestsOn } from '@/lib/creative/intake'
 import { CANONICAL_HOST } from '@/lib/site-url'
-import { standardTags, tagWord, weekStartOf, type CampaignCity, type CampaignNight, type Slide } from './campaign'
+import { isCreativeFileUrl, standardTags, tagWord, weekStartOf, type CampaignCity, type CampaignNight, type Slide } from './campaign'
 import { carouselDesign, carouselNightOf, carouselPostAt, carouselTimeline, cityCoverPhotos, placeOfNight, type CarouselDesign } from './city-carousel'
 import { cityStoryDesign, storyDayToDraw, storyTimeline } from './city-story'
 import { goHop } from './go-hop'
@@ -53,6 +53,57 @@ export function briefIdOf(city: string, weekStart: string): string {
 /** A finished slide's own file name in storage: the city, the week and its place in the carousel. Pure. */
 export function slideFileName(city: string, weekStart: string, n: number): string {
   return `${city}-week-${weekStart}-${String(n).padStart(2, '0')}.jpg`
+}
+
+/** A daily story's one frame's own file name in storage (makeDailyStories). Pure. */
+export function storyFileName(city: string, day: string): string {
+  return `${city}-story-${day}-01.jpg`
+}
+
+const WEEK_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-week-(\d{4}-\d{2}-\d{2})-(\d{2})\.jpg$/
+const STORY_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-story-(\d{4}-\d{2}-\d{2})-01\.jpg$/
+
+/**
+ * THE FILES THE STANDING POLICY PASSES ON THEIR OWN RECORD (Lawal's 'EL social policy: b' of 5 December 2026, founder
+ * actions item 2). The policy's bar (store.ts policyRefusals) passes an approved file only once a person has looked at it,
+ * because a file prints whatever its pixels hold. A file this server drew itself is different: its record says what each
+ * image rests on, decided by code as it drew it (restsOnOfSlides), so the pass is built from the record, never from reading
+ * pixels. A file passes when all of these hold:
+ *   - it is a finished file in our own storage (campaign.ts isCreativeFileUrl);
+ *   - its name is one the make step writes (slideFileName, storyFileName) for a city it makes (CAROUSEL_CITIES), and the
+ *     record's brief is the one that step makes for that city and week or day (briefIdOf, storyBriefIdOf), so a record
+ *     handed in by any other hand (the laptop studio, whose rows default to own design: migration 20261127140001) never
+ *     borrows the pass by naming a file alike;
+ *   - its image rests on our own design (drawn in type, no photograph and no credit: restsOnOfSlides draws it with
+ *     photo and credit null), on the city's own licensed photograph (the cover and the story's frame, whose one printed
+ *     line is that photograph's licence credit, which law 17 keeps: 'licence credits as ruled'), or on a night's own
+ *     photograph the media register held as permitted when it was drawn (restsOnOfSlides' 'asset': never artwork, printed
+ *     with no credit, city-carousel.ts features). Master order decision 2 of 5 December 2026: 'licensed or permissioned
+ *     imagery publish automatically when every check passes'; that permission is read again by the intake's gates at
+ *     approval and immediately before publishing (store.ts intakeIssuesAtPublish), so a revoked one is held there.
+ * A file resting on an organiser's artwork, a grant read by no code here, or an approved file still waits for a person.
+ * Pure but for the storage host.
+ */
+export function policyDrawnFiles(
+  record: { readonly briefId: string; readonly images: readonly { readonly url: string; readonly restsOn: RestsOn }[] } | null,
+  storageOrigin?: string | null,
+): ReadonlySet<string> {
+  const out = new Set<string>()
+  if (!record) return out
+  for (const image of record.images) {
+    if (image.restsOn.kind !== 'own_design' && image.restsOn.kind !== 'city_photo' && image.restsOn.kind !== 'asset') continue
+    if (!(storageOrigin === undefined ? isCreativeFileUrl(image.url) : isCreativeFileUrl(image.url, storageOrigin))) continue
+    const name = image.url.slice(image.url.lastIndexOf('/') + 1)
+    const week = WEEK_FILE.exec(name)
+    const story = STORY_FILE.exec(name)
+    const ownBrief = week
+      ? CAROUSEL_CITIES.includes(week[1]) && briefIdOf(week[1], week[2]) === record.briefId
+      : story
+        ? CAROUSEL_CITIES.includes(story[1]) && storyBriefIdOf(story[1], story[2]) === record.briefId
+        : false
+    if (ownBrief) out.add(image.url)
+  }
+  return out
 }
 
 /**
@@ -253,7 +304,7 @@ export async function makeDailyStories(db: Db, input: { readonly now: Date; read
         continue
       }
       const bytes = await deps.render(rests.slides[0], 1, 1, pictures.get(0) ?? null, null, 'story')
-      const url = await deps.store(`creative/${randomUUID()}/${city.slug}-story-${day}-01.jpg`, bytes)
+      const url = await deps.store(`creative/${randomUUID()}/${storyFileName(city.slug, day)}`, bytes)
       const record: IntakeInput = {
         briefId,
         eventIds: design.picks.map((n) => n.eventId),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runCollection, type CandidateRow, type CollectionStore, type Fetcher } from '@/lib/listings/collect-run'
 import type { RegisteredSource } from '@/lib/listings/collect'
-import { CAPTURE_RULE_PER_RUN, captureDecision, hasBannedWord, knownVenueMatch, underCaptureRule } from '@/lib/listings/capture-rule'
+import { captureDecision, captureShareEnds, hasBannedWord, knownVenueMatch, underCaptureRule } from '@/lib/listings/capture-rule'
 import { rulePublishedGlance } from '@/lib/admin/today-math'
 
 /*
@@ -152,11 +152,19 @@ describe('the capture rule in the collection run', () => {
     expect(m.landed[0]).toMatchObject({ decidedBy: 'person', reasons: [] })
   })
 
-  it(`decides at most ${CAPTURE_RULE_PER_RUN} nights a source a run; the rest wait for the next runs`, async () => {
+  it('no fixed count: every night that passes is decided while the run has time (red under the old 20 a source a run)', async () => {
     const m = memory(library())
-    const r = await run(m, nights(CAPTURE_RULE_PER_RUN + 5))
-    expect(m.published).toHaveLength(CAPTURE_RULE_PER_RUN)
-    expect(r).toMatchObject({ acceptedByRule: CAPTURE_RULE_PER_RUN, queued: 5 })
+    const r = await run(m, nights(25))
+    expect(m.published).toHaveLength(25)
+    expect(r).toMatchObject({ acceptedByRule: 25, queued: 0 })
+  })
+
+  it("a source's share is the time left divided among the sources still to read", () => {
+    expect(captureShareEnds(1_000, 61_000, 4)).toBe(16_000)
+    expect(captureShareEnds(1_000, 61_000, 1)).toBe(61_000)
+    expect(captureShareEnds(1_000, 500, 3)).toBe(1_000)
+    expect(captureShareEnds(1_000, Infinity, 3)).toBe(Infinity)
+    expect(captureShareEnds(1_000, 61_000, 0)).toBe(61_000)
   })
 })
 

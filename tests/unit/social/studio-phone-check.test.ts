@@ -161,7 +161,8 @@ describe('/admin/social shows what the phone shows', () => {
     const page = read('src/app/admin/(authed)/social/page.tsx')
     expect(page).toContain('readStudioProofs(db, now).catch(')
     expect(page).toContain('{proof ? <StudioProofView proof={proof} /> : null}')
-    expect(page).toContain('<Piece key={p.id} p={p} proof={studio.byPiece.get(p.id)} />')
+    // Each piece also carries its own press answer (said), so Check and approve answers on the piece it was pressed on.
+    expect(page).toContain('<Piece key={p.id} p={p} proof={studio.byPiece.get(p.id)} said={pressed?.piece === p.id ? pressed : undefined} />')
     expect(page).toContain('data-section="studio-held"')
   })
 })
