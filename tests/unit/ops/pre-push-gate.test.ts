@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { STEPS, classifyPush, judgeLighthouseRun, killTree, parseEnvFile, readCollectedReports } from '../../../scripts/ops/pre-push-gate.mjs'
+import { STEPS, classifyPush, judgeLighthouseRun, killTree, npmCliFile, parseEnvFile, readCollectedReports } from '../../../scripts/ops/pre-push-gate.mjs'
 
 /**
  * THE GATE RUNS WHAT CI RUNS, AND SKIPS ONLY WHAT SENDS NOTHING.
@@ -261,5 +261,45 @@ describe('readCollectedReports', () => {
 
   test('answers empty for a directory that is not there', () => {
     expect(readCollectedReports(join(dir, 'gone'))).toEqual([])
+  })
+})
+
+describe('npmCliFile (lessons register row 59)', () => {
+  /*
+   * The gate ran npm and npx from beside the node binary only, the Windows layout; on a GitHub runner its build step
+   * stopped at once (run 47466526575: "Cannot find module
+   * '/opt/hostedtoolcache/node/24.22.3/x64/bin/node_modules/npm/bin/npm-cli.js'"). Each layout is tried in turn.
+   */
+  const only = (...present: string[]) => (p: string) => present.includes(p)
+
+  test('the Windows layout: npm beside the binary', () => {
+    const execPath = join('C:', 'Program Files', 'nodejs', 'node.exe')
+    const want = join('C:', 'Program Files', 'nodejs', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    expect(npmCliFile('npm', { execPath, env: {}, exists: only(want) })).toBe(want)
+  })
+
+  test("a runner's layout: npm under the prefix's lib, the run that stopped", () => {
+    const execPath = join('/opt', 'hostedtoolcache', 'node', '24.22.3', 'x64', 'bin', 'node')
+    const want = join('/opt', 'hostedtoolcache', 'node', '24.22.3', 'x64', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js')
+    expect(npmCliFile('npx', { execPath, env: {}, exists: only(want) })).toBe(want)
+  })
+
+  test('beside the npm that started the process, when neither layout holds it', () => {
+    const execPath = join('/usr', 'local', 'bin', 'node')
+    const started = join('/home', 'u', '.npm-global', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    const want = join('/home', 'u', '.npm-global', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js')
+    expect(npmCliFile('npx', { execPath, env: { npm_execpath: started }, exists: only(want) })).toBe(want)
+    // A runner of another package manager is never taken for npm.
+    expect(() => npmCliFile('npx', { execPath, env: { npm_execpath: join('/x', 'yarn.js') }, exists: only(want) })).toThrow('was not found')
+  })
+
+  test('none found: it throws, naming every place it looked', () => {
+    const execPath = join('/opt', 'node', 'bin', 'node')
+    expect(() => npmCliFile('npm', { execPath, env: {}, exists: () => false })).toThrow(join('/opt', 'node', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'))
+  })
+
+  test('on the machine running this test, npm and npx are found and exist', () => {
+    expect(existsSync(npmCliFile('npm'))).toBe(true)
+    expect(existsSync(npmCliFile('npx'))).toBe(true)
   })
 })

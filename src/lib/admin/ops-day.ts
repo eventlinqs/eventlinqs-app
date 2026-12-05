@@ -25,7 +25,7 @@ export const DAY_TABS: readonly { readonly key: DayTab; readonly label: string; 
   { key: 'campaigns', label: 'Campaigns', capability: 'admin.network.manage', holds: 'campaigns created and newsletter editions sent this day' },
   { key: 'automation', label: 'Automation', capability: 'admin.dashboard.view', holds: 'every scheduled job: runs and failures this day' },
   { key: 'approvals', label: 'Approvals', capability: 'admin.network.manage', holds: 'approvals given this day, and what waits now' },
-  { key: 'exceptions', label: 'Exceptions', capability: 'admin.dashboard.view', holds: 'failed runs, failed checks, held posts and failed letters this day' },
+  { key: 'exceptions', label: 'Exceptions', capability: 'admin.dashboard.view', holds: 'failed runs, failed checks, held posts, failed letters and business mail due this day' },
 ]
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/

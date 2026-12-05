@@ -386,6 +386,15 @@ export const MESSAGE_TYPES: readonly MessageTypeDeclaration[] = [
     what: 'A system health check went critical or recovered.',
   },
   {
+    // Master order section 9 (Lawal, 12:26 of 5 December 2026): a message in the business mailboxes that only Lawal can
+    // act on (a verification code, a sign in, a payment, a legal answer), to his own mailbox with the step, the link and
+    // the deadline; once more before the deadline, and once if a deadline the message stated passes.
+    type: 'founder_action_needed',
+    roles: ['platform_owner'],
+    concernsOrganiserEvent: false,
+    what: 'A message in the business mailboxes that only the founder can act on, with its step, link and deadline.',
+  },
+  {
     // M4 (the PM's 12:18 of 27 November 2026): the 05:40 schedule run's one line to hello@, the social pieces a person must
     // approve at /admin/social before 09:00, by name.
     type: 'social_approvals_needed',
