@@ -89,3 +89,23 @@ describe('the wiring, as the planner and the report run it', () => {
     expect(route).toMatch(/answers, perContact, floor(, nextActions)?(, scoreboard)?(, deadLinks)? \}\)/)
   })
 })
+
+/*
+ * LAW 55 (Lawal, 28 November 2026, 22:32): no first letter goes at the weekend, so the morning floor line never counts a
+ * Saturday as a send day, whatever outreach_sender.send_days still stores (production stored Monday to Saturday on
+ * 5 December 2026; src/lib/comms/law-55.ts).
+ */
+describe('the floor line at the weekend', () => {
+  it('a Saturday is not a send day even when the stored days still name it', async () => {
+    const { readFirstLetterFloor } = await import('@/lib/outreach/first-letter-floor')
+    const result = { data: { send_days: [1, 2, 3, 4, 5, 6] }, count: 0, error: null }
+    const chain: unknown = new Proxy(() => undefined, {
+      get: (_t, key) => (key === 'then' ? (resolve: (v: unknown) => void) => resolve(result) : () => chain),
+      apply: () => chain,
+    })
+    const db = { from: () => chain, rpc: async () => result } as never
+    // Sunday 6 December 2026, 07:00 in Melbourne: yesterday was Saturday.
+    const line = await readFirstLetterFloor(db, new Date('2026-12-05T20:00:00Z'))
+    expect(line.startsWith('Saturday was not a send day.')).toBe(true)
+  })
+})

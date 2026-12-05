@@ -6,6 +6,7 @@ import { graphSendMime, type GraphConfig } from '@/lib/outreach/graph'
 import { buildOutreachMime, mimeForGraph, newMessageId } from '@/lib/outreach/mime'
 import { syncSentItems } from '@/lib/outreach/sent-sync'
 import { readVoicePolicy, voiceProblems, type VoicePolicy } from '@/lib/outreach/voice-gate'
+import { holdWords, officialHoldUntil } from './law-55'
 
 /**
  * APPROVE AND SEND (law 30, the CRM directive's section 5: "When I select APPROVE AND SEND: the CRM records my
@@ -82,6 +83,10 @@ export async function approveAndSend(
   },
 ): Promise<ApproveAnswer> {
   const now = input.now ?? new Date()
+  // LAW 55 (Lawal, 28 November 2026, 22:32 and 22:35; ./law-55.ts): an answer to an enquiry may go on a Saturday, never on
+  // a Sunday. Asked before anything is read, so a Sunday press claims nothing and the reply stays in the queue.
+  const held = officialHoldUntil(now, { repliesToInbound: true, importantReason: null })
+  if (held) return { state: 'refused', reason: `${holdWords(held)}: nothing was claimed or sent, and the reply stays in the queue` }
   const r = await db.from('outreach_replies').select('id, contact_id, touch_id, source_message_id, needs_lawal').eq('id', input.replyId).maybeSingle()
   if (r.error) return { state: 'refused', reason: `the reply could not be read: ${r.error.message}` }
   if (!r.data) return { state: 'refused', reason: 'no such reply' }

@@ -99,26 +99,34 @@ describe('Graph', () => {
 })
 
 describe('business hours in the recipient zone', () => {
-  // LAW 44 (Lawal, 21 November 2026, 01:16): Monday to Saturday, from 06:00 and out before 09:00 in the recipient's
-  // city; never on a Sunday, never between nine and five.
-  test('Saturday 07:00 and Thursday 06:00 in Melbourne are in; a Sunday, 09:00, Thursday 10:00 and 05:59 are refused', () => {
-    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
+  // LAW 44 (Lawal, 21 November 2026, 01:16): from 06:00 and out before 09:00 in the recipient's city, never between nine
+  // and five; its Monday to Saturday narrowed to Monday to Friday by LAW 55 (Lawal, 28 November 2026, 22:32: "no official
+  // communication goes out on weekends"; src/lib/comms/law-55.ts).
+  test('Thursday 06:00 and Friday 07:00 in Melbourne are in; Saturday 07:00, a Sunday, 09:00, Thursday 10:00 and 05:59 are refused', () => {
     expect(inBusinessHours(new Date('2026-10-28T19:00:00Z'), 'Australia/Melbourne')).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-29T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne')).toBe(false)
     expect(inBusinessHours(new Date('2026-10-31T20:00:00Z'), 'Australia/Melbourne')).toBe(false)
-    expect(inBusinessHours(new Date('2026-10-30T22:00:00Z'), 'Australia/Melbourne')).toBe(false)
+    expect(inBusinessHours(new Date('2026-10-29T22:00:00Z'), 'Australia/Melbourne')).toBe(false)
     expect(inBusinessHours(new Date('2026-10-28T23:00:00Z'), 'Australia/Melbourne')).toBe(false)
-    expect(inBusinessHours(new Date('2026-10-30T18:59:00Z'), 'Australia/Melbourne')).toBe(false)
+    expect(inBusinessHours(new Date('2026-10-29T18:59:00Z'), 'Australia/Melbourne')).toBe(false)
   })
-  test('the stored window is read, and a malformed one is never guessed at', () => {
-    const sundays = sendWindowOf({ send_days: [7], send_from_minute: 360, send_until_minute: 540 })
-    expect(inBusinessHours(new Date('2026-10-31T20:00:00Z'), 'Australia/Melbourne', sundays)).toBe(true)
-    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne', sundays)).toBe(false)
+  test('the stored window is read, a weekend day in it is never a sending day, and a malformed one is never guessed at', () => {
+    const thursdays = sendWindowOf({ send_days: [4], send_from_minute: 360, send_until_minute: 540 })
+    expect(inBusinessHours(new Date('2026-10-28T20:00:00Z'), 'Australia/Melbourne', thursdays)).toBe(true)
+    expect(inBusinessHours(new Date('2026-10-29T20:00:00Z'), 'Australia/Melbourne', thursdays)).toBe(false)
+    // Production's stored days were Monday to Saturday (outreach_sender.send_days, read 5 December 2026): Saturday is dropped.
+    const stored = sendWindowOf({ send_days: [1, 2, 3, 4, 5, 6], send_from_minute: 360, send_until_minute: 540 })
+    expect(stored.days).toEqual([1, 2, 3, 4, 5])
+    expect(inBusinessHours(new Date('2026-10-30T20:00:00Z'), 'Australia/Melbourne', stored)).toBe(false)
+    expect(sendWindowOf({ send_days: [6, 7], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf(null)).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf({ send_days: [], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
     expect(sendWindowOf({ send_days: [1, 8], send_from_minute: 360, send_until_minute: 540 })).toEqual(DEFAULT_SEND_WINDOW)
-    expect(sendWindowOf({ send_days: [6], send_from_minute: 540, send_until_minute: 360 })).toEqual(DEFAULT_SEND_WINDOW)
-    expect(DEFAULT_SEND_WINDOW).toEqual({ days: [1, 2, 3, 4, 5, 6], fromMinute: 360, untilMinute: 540 })
-    expect(sendWindowWords(DEFAULT_SEND_WINDOW)).toBe('Monday to Saturday, 06:00 to 09:00')
+    expect(sendWindowOf({ send_days: [5], send_from_minute: 540, send_until_minute: 360 })).toEqual(DEFAULT_SEND_WINDOW)
+    expect(DEFAULT_SEND_WINDOW).toEqual({ days: [1, 2, 3, 4, 5], fromMinute: 360, untilMinute: 540 })
+    expect(sendWindowWords(DEFAULT_SEND_WINDOW)).toBe('Monday to Friday, 06:00 to 09:00')
+    expect(sendWindowWords(stored)).toBe('Monday to Friday, 06:00 to 09:00')
   })
   test('the same instant read in Perth is three hours earlier: 07:00 in Melbourne is 04:00 there, outside', () => {
     expect(inBusinessHours(new Date('2026-10-28T20:00:00Z'), 'Australia/Melbourne')).toBe(true)
@@ -166,7 +174,7 @@ function fakeDb(answer: (call: Call, shape: 'many' | 'one') => { data: unknown; 
   return { db: db as unknown as SupabaseClient<Database>, calls }
 }
 
-// Inside law 44's window (Monday to Saturday, 06:00 to before 09:00 in the recipient's city): Thursday 07:00, Melbourne.
+// Inside law 44's window (Monday to Friday under LAW 55, 06:00 to before 09:00 in the recipient's city): Thursday 07:00, Melbourne.
 const THURSDAY_7_MELBOURNE = new Date('2026-10-28T20:00:00Z')
 const QUEUED = [
   { id: 'q-ok', comms_category: 'PERM', contact_id: 'c-ok', subject: 'Your nights', body: 'Hi Sam,\nEventLinqs.', in_reply_to: null },
@@ -183,7 +191,7 @@ type Conversation = {
 }
 function standardDb(
   mode: string,
-  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string } = {},
+  opts: { refuse?: string[]; address?: string; queued?: unknown[]; conversation?: Conversation; receivedAt?: string; stated?: string; stopped?: string[]; wroteFrom?: string; sendDays?: number[] } = {},
 ) {
   return fakeDb((call, shape) => {
     const has = (k: string, v?: unknown) => call.filters.some(([fk, fv]) => fk === k && (v === undefined || fv === v))
@@ -200,7 +208,8 @@ function standardDb(
     }
     if (call.table === 'outreach_message_mailboxes' && call.op === 'upsert') return { data: null, error: null }
     if (call.table === 'outreach_unsubscribes' && has('eq:email')) return { data: (opts.stopped ?? []).filter((e) => has('eq:email', e)).map((email) => ({ email })), error: null }
-    if (call.table === 'outreach_sender') return { data: { mode, from_address: 'hello@eventlinqs.com', test_domain: 'eventlinqs.com' }, error: null }
+    if (call.table === 'outreach_sender')
+      return { data: { mode, from_address: 'hello@eventlinqs.com', test_domain: 'eventlinqs.com', ...(opts.sendDays ? { send_days: opts.sendDays, send_from_minute: 360, send_until_minute: 540 } : {}) }, error: null }
     if (call.table === 'rpc:outreach_close_stuck_sends') return { data: 0, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select' && call.filters.some(([k, v]) => k === 'eq:state' && v === 'queued')) return { data: opts.queued ?? QUEUED, error: null }
     if (call.table === 'outreach_touches' && call.op === 'select') return { data: [], error: null }
@@ -394,8 +403,8 @@ describe('the run', () => {
     expect(Buffer.from(mail[0].base64Mime, 'base64').toString('utf8').split('\r\n\r\n')[0]).toMatch(/In-Reply-To: <hand@outlook>/)
   })
 
-  // HOW FAST WE ANSWER (Lawal, 25 November 2026, 15:14 and 15:16): never under 50 minutes; inside 07:00 to 21:00 every
-  // day, so an answer goes on a Sunday evening, when no letter does (law 44).
+  // HOW FAST WE ANSWER (Lawal, 25 November 2026, 15:14 and 15:16): never under 50 minutes; inside 07:00 to 21:00, so an
+  // answer goes on a Saturday morning, when no letter does; on a Sunday LAW 55 holds it (the test below).
   test('an answer not yet 50 minutes old waits for a later run; at 50 minutes it goes', async () => {
     const reply = { ...QUEUED[0], id: 'q-young', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>', outreach_templates: { key: 'reply_cost' } }
     const young = standardDb('test', { queued: [reply], address: 'sam@venue.example', receivedAt: new Date(THURSDAY_7_MELBOURNE.getTime() - 30 * 60_000).toISOString() })
@@ -409,15 +418,46 @@ describe('the run', () => {
     expect(s2.failed.map((f) => f.id)).toEqual(['q-young'])
   })
 
-  test('on a Sunday at 19:00 in Melbourne an answer goes; a letter keeps law 44 and waits', async () => {
+  // LAW 55 (Lawal, 28 November 2026, 22:32 and 22:35: "unless very important or inquiries are responded to on Saturdays",
+  // "never on Sunday"), newer than the answering hours of 25 November, governs the weekend (LAW 56): an answer to an
+  // enquiry goes on a Saturday inside its hours, never on a Sunday; the confirmations the law asks for (a stop, a take
+  // down, a withdrawal: ./answer-timing.ts ACT_NOW_KEYS) go any day (LAW 55 (f)).
+  test('on a Sunday at 19:00 in Melbourne an answer waits for Monday and nothing is written; a stop confirmation goes', async () => {
     const sunday = new Date('2026-11-01T08:00:00Z')
     const reply = { ...QUEUED[0], id: 'q-sunday', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>' }
     const letter = { ...QUEUED[1], id: 'q-letter' }
-    const { db } = standardDb('test', { queued: [reply, letter], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
-    const r = await runOutreachSender(db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    const held = standardDb('test', { queued: [reply, letter], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
+    const r = await runOutreachSender(held.db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.outsideHours).toBe(2)
+    expect(r.failed).toEqual([])
+    expect(r.weekendHold).toBe('law 55: no official mail at the weekend; it may go from Monday 2 November 2026, 06:00 in Melbourne; the letter stays queued')
+    expect(held.calls.some((c) => c.op === 'update')).toBe(false)
+    const stop = { ...reply, id: 'q-stop', outreach_templates: { key: 'reply_stop' } }
+    const goes = standardDb('test', { queued: [stop], address: 'sam@venue.example', receivedAt: '2026-11-01T06:00:00Z' })
+    const s = await runOutreachSender(goes.db, { now: sunday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    // The confirmation passed LAW 55 and reached the transport (test mode refuses an outside address, and says so).
+    expect(s.failed.map((f) => f.id)).toEqual(['q-stop'])
+  })
+
+  test('on a Saturday at 07:00 in Melbourne, with the stored days Monday to Saturday, a letter waits and an answer goes', async () => {
+    const saturday = new Date('2026-10-30T20:00:00Z')
+    const reply = { ...QUEUED[0], id: 'q-answer', purpose: 'reply', comms_category: 'TKT', in_reply_to: '<theirs@eventlinqs.com>' }
+    const letter = { ...QUEUED[1], id: 'q-letter' }
+    const { db, calls } = standardDb('test', { queued: [letter, reply], address: 'sam@venue.example', receivedAt: '2026-10-30T18:00:00Z', sendDays: [1, 2, 3, 4, 5, 6] })
+    const r = await runOutreachSender(db, { now: saturday, origin: 'https://www.eventlinqs.com.au', graph: null })
     expect(r.outsideHours).toBe(1)
-    // The answer passed the hours and reached the transport (test mode refuses an outside address, and says so).
-    expect(r.failed.map((f) => f.id)).toEqual(['q-sunday'])
+    expect(r.weekendHold).toBe('law 55: no official mail at the weekend; it may go from Monday 2 November 2026, 06:00 in Melbourne; the letter stays queued')
+    // Only the answer reached the transport; the letter was never claimed.
+    expect(r.failed.map((f) => f.id)).toEqual(['q-answer'])
+    expect(calls.some((c) => c.op === 'update' && c.filters.some(([k, v]) => k === 'eq:id' && v === 'q-letter'))).toBe(false)
+  })
+
+  test('to our own test mailbox the weekend does not apply: it is not a recipient', async () => {
+    const saturday = new Date('2026-10-30T20:00:00Z')
+    const { db } = standardDb('test', { queued: [{ ...QUEUED[0], id: 'q-own' }], address: 'sam@eventlinqs.com', sendDays: [1, 2, 3, 4, 5, 6] })
+    const r = await runOutreachSender(db, { now: saturday, origin: 'https://www.eventlinqs.com.au', graph: null })
+    expect(r.sent).toEqual(['q-own'])
+    expect(r.weekendHold).toBeUndefined()
   })
 
   test("a letter slotted earlier today, or with no slot, is today's and is not re planned", async () => {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { ACQ_DAILY_TARGET } from './acq-target'
 import { readAcqPool } from './acq-pool'
+import { OFFICIAL_DAYS, officialDays } from '@/lib/comms/law-55'
 
 type Admin = SupabaseClient<Database>
 
@@ -67,7 +68,8 @@ export async function readFirstLetterFloor(db: Admin, now: Date): Promise<string
   const weekday = ISO_WEEKDAY[new Intl.DateTimeFormat('en-AU', { timeZone: ZONE, weekday: 'short' }).format(yesterday)] ?? 0
   const sender = await db.from('outreach_sender').select('send_days').eq('id', true).maybeSingle()
   if (sender.error) throw new Error(`the send days could not be read: ${sender.error.message}`)
-  const days = (sender.data?.send_days as number[] | null) ?? [1, 2, 3, 4, 5]
+  // LAW 55 (src/lib/comms/law-55.ts): a stored Saturday is never a send day, so it is never counted under the floor.
+  const days = officialDays((sender.data?.send_days as number[] | null) ?? OFFICIAL_DAYS)
   const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>, what: string) => {
     const r = await q
     if (r.error) throw new Error(`${what} could not be counted: ${r.error.message}`)
