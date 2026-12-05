@@ -7,6 +7,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { PARTNER_KINDS, PARTNER_KIND_WORDS, enquiriesOf, partnersOf } from '@/lib/partners/partners'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { enquiryStatusAction, partnerStatusAction, savePartnerAction } from './actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -85,16 +86,16 @@ export default async function AdminPartnersPage({ searchParams }: { searchParams
                     <form action={enquiryStatusAction}>
                       <input type="hidden" name="id" value={e.id} />
                       <input type="hidden" name="status" value="answered" />
-                      <button type="submit" className={QUIET}>
+                      <PendingButton pending="Marking answered" className={QUIET}>
                         Mark answered
-                      </button>
+                      </PendingButton>
                     </form>
                     <form action={enquiryStatusAction}>
                       <input type="hidden" name="id" value={e.id} />
                       <input type="hidden" name="status" value="closed" />
-                      <button type="submit" className={QUIET}>
+                      <PendingButton pending="Closing" className={QUIET}>
                         Close
-                      </button>
+                      </PendingButton>
                     </form>
                   </div>
                 ) : (
@@ -133,9 +134,9 @@ export default async function AdminPartnersPage({ searchParams }: { searchParams
                 <form action={partnerStatusAction}>
                   <input type="hidden" name="id" value={p.id} />
                   <input type="hidden" name="status" value={p.status === 'live' ? 'draft' : 'live'} />
-                  <button type="submit" data-press={p.status === 'live' ? 'draft' : 'live'} className={p.status === 'live' ? QUIET : BUTTON}>
+                  <PendingButton pending="Saving" data-press={p.status === 'live' ? 'draft' : 'live'} className={p.status === 'live' ? QUIET : BUTTON}>
                     {p.status === 'live' ? 'Back to draft' : 'Put live'}
-                  </button>
+                  </PendingButton>
                 </form>
               </li>
             ))}
@@ -170,9 +171,9 @@ export default async function AdminPartnersPage({ searchParams }: { searchParams
             <input name="summary" required className={FIELD} />
           </label>
           <div>
-            <button type="submit" className={BUTTON}>
+            <PendingButton pending="Saving" className={BUTTON}>
               Save as a draft
-            </button>
+            </PendingButton>
           </div>
         </form>
       </section>

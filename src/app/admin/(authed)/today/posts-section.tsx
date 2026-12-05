@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import type { PieceSummary, ThreePosts } from '@/lib/social/three-posts'
 import { planSpotlightAction } from '../social/actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 const PRESS =
   'inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]'
@@ -78,9 +79,9 @@ export function PostsSection({ view }: { view: { ok: true; v: ThreePosts } | { o
                 <p className="mt-1 text-xs text-[var(--admin-soft)]">{GRANT_WORDS[view.v.spotlight.night.socialGrant ?? 'none']}</p>
                 {view.v.spotlight.post === null ? (
                   <form action={planSpotlightAction} className="mt-3">
-                    <button type="submit" className={PRESS}>
+                    <PendingButton pending="Drafting" className={PRESS}>
                       Draft the spotlight post
-                    </button>
+                    </PendingButton>
                   </form>
                 ) : (
                   <>

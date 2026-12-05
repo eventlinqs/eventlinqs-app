@@ -95,7 +95,6 @@ export async function requestTicketRefund(
       amountCents: amount_cents,
       reason: input.reason,
       initiatedBy: input.initiator,
-      idempotencyKey: `refund:${refund_id}`,
       metadata: { refund_id },
     })
 

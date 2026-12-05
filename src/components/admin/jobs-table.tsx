@@ -11,7 +11,7 @@ import { ADMIN_CELL, ADMIN_CELL_LABEL, ADMIN_CELL_NAME, ADMIN_ROW, ADMIN_ROW_CON
  * (one day) and /admin/automation/jobs (the last 24 hours). Server component.
  */
 
-const VERDICT_TONE: Record<JobVerdict, ChipTone> = { Passed: 'ok', Failed: 'fault', 'Partially completed': 'waits', 'Not yet due': 'off', Unverified: 'info' }
+const VERDICT_TONE: Record<JobVerdict, ChipTone> = { PASS: 'ok', FAIL: 'fault', PARTIAL: 'waits', NOT_DUE: 'off', NO_ELIGIBLE_INPUT: 'off', BLOCKED_EXTERNAL: 'waits', BLOCKED_AUTHORITY: 'waits', UNVERIFIED: 'info' }
 
 export function JobsTable({ jobs, caption, day }: { jobs: readonly JobOfDay[]; caption: string; day: string }) {
   return (

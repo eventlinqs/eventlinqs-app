@@ -19,10 +19,11 @@ import { buildWhatsOn } from '@/lib/newsletter/whats-on'
 import { readWhatsOnEdition } from '@/lib/newsletter/edition'
 import { filterPermittedRecipients } from '@/lib/consent/resolver'
 import { LOCAL_DIGEST_PURPOSE } from '@/lib/consent/purposes'
-import { sendMoment } from '@/lib/newsletter/send-time'
+import { earliestPeriodStillThisWeek, sendMoment } from '@/lib/newsletter/send-time'
 import { NEWSLETTER_DESIGN_A_LIVE } from '@/lib/newsletter/design-a-live'
 import { subscriberLetter } from '@/lib/newsletter/subscriber-letter'
 import { withCronRun } from '@/lib/ops/cron-run'
+import { digestRunOutcome } from '@/lib/newsletter/digest-outcome'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -63,20 +64,19 @@ export const dynamic = 'force-dynamic'
  * rather than for today's, and a resumed run keeps the ORIGINAL row's period so
  * the people it still owes receive the same week's email as the first batch
  * did, not a different one.
+ *
+ * THE WINDOW IS COUNTED IN MELBOURNE'S DAYS (src/lib/newsletter/send-time.ts earliestPeriodStillThisWeek). It was
+ * counted in UTC's, and at 07:00 in Melbourne the UTC day is the day before, so six days back was last week's edition
+ * day: Melbourne's THE WEEK of 2 December and every THE WEEKEND of 4 December read last week's completed row as sent.
  */
-const IDEMPOTENCE_WINDOW_DAYS = 7
-
-function earliestPeriodStillThisWeek(now: Date): string {
-  const earliest = new Date(now.getTime() - (IDEMPOTENCE_WINDOW_DAYS - 1) * 24 * 60 * 60 * 1000)
-  return earliest.toISOString().slice(0, 10)
-}
 
 async function handleGET(request: NextRequest): Promise<NextResponse> {
   const denied = requireCronAuth(request)
   if (denied) return denied
 
   if (!(await isFeatureEnabled('broadcast_digest'))) {
-    return NextResponse.json({ ok: true, skipped: 'flag_off' })
+    // The founder's switch is off: the run says so (BLOCKED_AUTHORITY), never a quiet success (src/lib/ops/declared-outcome.ts).
+    return NextResponse.json({ outcome: 'BLOCKED_AUTHORITY', ok: true, skipped: 'flag_off' })
   }
 
   const admin = createAdminClient()
@@ -103,7 +103,7 @@ async function handleGET(request: NextRequest): Promise<NextResponse> {
   } else {
     const moment = sendMoment(now)
     if (moment.edition === null) {
-      return NextResponse.json({ ok: true, skipped: 'not_the_hour', why: moment.why })
+      return NextResponse.json({ outcome: 'NOT_DUE', ok: true, skipped: 'not_the_hour', why: moment.why })
     }
     if (asked && asked !== moment.edition) {
       return NextResponse.json({ ok: false, error: `edition=${asked} is not this hour's edition (${moment.edition})` }, { status: 400 })
@@ -457,7 +457,10 @@ async function handleGET(request: NextRequest): Promise<NextResponse> {
   // The period the run would OPEN. A city resuming an unfinished week reports
   // its own period in its own result row, which is the only place that can
   // be correct when two cities are on different periods in one invocation.
-  return NextResponse.json({ ok: true, period: freshPeriod, sentTotal, cities: results })
+  // What the run did, as its answer's first key, so the run ledger and the 08:00 report can tell a sent edition from
+  // one with nothing to send or a city that failed (src/lib/newsletter/digest-outcome.ts). Nothing declared is a send.
+  const outcome = digestRunOutcome(results, operator)
+  return NextResponse.json({ ...(outcome ? { outcome } : {}), ok: true, period: freshPeriod, sentTotal, cities: results })
 }
 
 /** Every run records itself in cron_runs (src/lib/ops/cron-run.ts). */

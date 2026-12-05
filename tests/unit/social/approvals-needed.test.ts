@@ -29,10 +29,12 @@ describe('the pieces a person must approve', () => {
 })
 
 describe('the schedule run and its email', () => {
-  it('writes the list on the run row and, at the schedule phase, emails hello@ once with a declared type', () => {
+  // The email carries only the exceptions since Lawal's command of 5 December 2026, 10:14, section 11 (no routine request
+  // to approve before 9:00; tests/unit/social/press-and-authority.test.ts); the row still lists every refused piece.
+  it('writes the list on the run row and, at the schedule phase, emails hello@ the exceptions once with a declared type', () => {
     const route = read('src/app/api/cron/social-publish/route.ts')
     expect(route).toContain('const needs = approvalsNeeded(dry)')
-    expect(route).toContain("if (phase === 'schedule' && needs.length > 0) {")
+    expect(route).toContain("if (phase === 'schedule' && held.length > 0) {")
     expect(route).toMatch(/sendEmail\(\{ to: PLATFORM_INBOX, subject: .*messageType: 'social_approvals_needed', recipientRole: 'platform_owner' \}\)/)
     expect(route).toContain('plan = { words: `${plan.words}; ${approvalsNeededWords(needs)}${mailed}`, failed: plan.failed }')
     expect(read('src/lib/notifications/recipient-matrix.ts')).toMatch(/type: 'social_approvals_needed',\n\s+roles: \['platform_owner'\],/)
