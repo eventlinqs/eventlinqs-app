@@ -1,7 +1,7 @@
 /**
  * The daily operational checklist's judge (founder directive of 5 December 2026, section 19): for each scheduled job,
  * how many runs were due in a window (from its vercel.json schedule, in UTC as Vercel runs them) against the runs it
- * recorded, classified Passed, Failed, Partially completed, Not yet due or Unverified. Never success without evidence,
+ * recorded, classified PASS, FAIL, PARTIAL, NOT_DUE or UNVERIFIED (the spec's statuses, section 30). Never success without evidence,
  * never failure for a job that was not due.
  */
 import { describe, it, expect } from 'vitest'
@@ -46,37 +46,37 @@ describe('parseCron and dueBetween', () => {
 
 describe('classifyJob', () => {
   const base = { due: 24, runs: 24, failed: 0, lastOk: true as boolean | null, ledgerSince: at('2026-12-01T00:00:00Z'), windowStart: at('2026-12-04T00:00:00Z') }
-  it('Passed: every due run recorded and none failed', () => {
-    expect(classifyJob(base)).toBe('Passed')
+  it('PASS: every due run recorded and none failed', () => {
+    expect(classifyJob(base)).toBe('PASS')
   })
-  it('Not yet due: nothing was due in the window, whatever was recorded', () => {
-    expect(classifyJob({ ...base, due: 0, runs: 0, lastOk: null })).toBe('Not yet due')
+  it('NOT_DUE: nothing was due in the window, whatever was recorded', () => {
+    expect(classifyJob({ ...base, due: 0, runs: 0, lastOk: null })).toBe('NOT_DUE')
   })
-  it('Failed: due and nothing recorded (a missed job)', () => {
-    expect(classifyJob({ ...base, runs: 0, lastOk: null })).toBe('Failed')
+  it('FAIL: due and nothing recorded (a missed job)', () => {
+    expect(classifyJob({ ...base, runs: 0, lastOk: null })).toBe('FAIL')
   })
-  it('Failed: the newest run failed', () => {
-    expect(classifyJob({ ...base, failed: 1, lastOk: false })).toBe('Failed')
+  it('FAIL: the newest run failed', () => {
+    expect(classifyJob({ ...base, failed: 1, lastOk: false })).toBe('FAIL')
   })
-  it('Partially completed: some runs failed or were missed, the newest succeeded', () => {
-    expect(classifyJob({ ...base, failed: 2, lastOk: true })).toBe('Partially completed')
-    expect(classifyJob({ ...base, runs: 20, lastOk: true })).toBe('Partially completed')
+  it('PARTIAL: some runs failed or were missed, the newest succeeded', () => {
+    expect(classifyJob({ ...base, failed: 2, lastOk: true })).toBe('PARTIAL')
+    expect(classifyJob({ ...base, runs: 20, lastOk: true })).toBe('PARTIAL')
   })
-  it('Unverified: the ledger did not exist for the whole window, so absence is not evidence', () => {
-    expect(classifyJob({ ...base, runs: 0, lastOk: null, ledgerSince: at('2026-12-04T12:00:00Z') })).toBe('Unverified')
-    expect(classifyJob({ ...base, runs: 0, lastOk: null, ledgerSince: null })).toBe('Unverified')
+  it('UNVERIFIED: the ledger did not exist for the whole window, so absence is not evidence', () => {
+    expect(classifyJob({ ...base, runs: 0, lastOk: null, ledgerSince: at('2026-12-04T12:00:00Z') })).toBe('UNVERIFIED')
+    expect(classifyJob({ ...base, runs: 0, lastOk: null, ledgerSince: null })).toBe('UNVERIFIED')
   })
 })
 
 describe('jobLine', () => {
   it('says expected, actual, failures and the newest success in one line', () => {
     expect(
-      jobLine({ job: 'health-sentinel', due: 288, runs: 287, failed: 1, lastOk: true, lastSuccess: at('2026-12-04T20:55:00Z'), verdict: 'Partially completed' }),
-    ).toBe('health-sentinel: Partially completed; due 288, ran 287, failed 1; last success 2026-12-04 20:55 UTC')
+      jobLine({ job: 'health-sentinel', due: 288, runs: 287, failed: 1, lastOk: true, lastSuccess: at('2026-12-04T20:55:00Z'), verdict: 'PARTIAL' }),
+    ).toBe('health-sentinel: PARTIAL; due 288, ran 287, failed 1; last success 2026-12-04 20:55 UTC')
   })
   it('names a job that never succeeded in the window', () => {
-    expect(jobLine({ job: 'weekly-digest', due: 4, runs: 0, failed: 0, lastOk: null, lastSuccess: null, verdict: 'Failed' })).toBe(
-      'weekly-digest: Failed; due 4, ran 0, failed 0; no success recorded',
+    expect(jobLine({ job: 'weekly-digest', due: 4, runs: 0, failed: 0, lastOk: null, lastSuccess: null, verdict: 'FAIL' })).toBe(
+      'weekly-digest: FAIL; due 4, ran 0, failed 0; no success recorded',
     )
   })
 })

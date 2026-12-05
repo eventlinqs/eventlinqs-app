@@ -45,7 +45,7 @@ export default async function ScheduledJobsPage() {
         title="Every scheduled job, last 24 hours"
         description={
           jobs
-            ? `${jobs.length} jobs: ${by('Failed')} failed, ${by('Partially completed')} partially completed, ${by('Unverified')} unverified, ${by('Passed')} passed, ${by('Not yet due')} not yet due. Read now from each job's own runs; a job is never called passed without them.`
+            ? `${jobs.length} jobs: ${by('FAIL')} FAIL, ${by('PARTIAL')} PARTIAL, ${by('UNVERIFIED')} UNVERIFIED, ${by('BLOCKED_EXTERNAL') + by('BLOCKED_AUTHORITY')} BLOCKED, ${by('PASS')} PASS, ${by('NO_ELIGIBLE_INPUT')} NO_ELIGIBLE_INPUT, ${by('NOT_DUE')} NOT_DUE. Read now from each job's own runs; a job is never called passed without them.`
             : undefined
         }
         action={
