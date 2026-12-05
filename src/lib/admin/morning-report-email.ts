@@ -34,6 +34,11 @@ export function morningReportEmail(
      * the founder directive of 5 December 2026, section 19). A read that failed arrives as its reason in `summary`.
      */
     readonly jobs?: { readonly summary: string; readonly attention: readonly string[]; readonly quiet: string }
+    /**
+     * Every morning: yesterday's 21:00 social verdict against its opportunities, led by its spec status (PASS, FAIL with
+     * its cause, NO_ELIGIBLE_INPUT, or UNVERIFIED when none was recorded; src/lib/social/published-check.ts dayVerdict).
+     */
+    readonly social?: string
   },
 ): { subject: string; text: string; html: string } {
   const headline = report.allWell ? 'every area working, nothing waiting for you' : 'what needs your eye is first in each area below'
@@ -64,6 +69,7 @@ export function morningReportEmail(
     ...(when.jobs
       ? [`Every scheduled job: ${when.jobs.summary}`, ...when.jobs.attention.map((l) => `   ${l}`), ...(when.jobs.quiet ? [`   ${when.jobs.quiet}`] : []), '']
       : []),
+    ...(when.social ? [`Social, yesterday at 21:00: ${when.social}`, ''] : []),
     ...(when.floor ? [`First letters: ${when.floor}`, ''] : []),
     ...(when.nextActions ? [`Next actions: ${when.nextActions}`, ''] : []),
     ...(when.perContact ? [`Messages per contact, last 7 days: ${when.perContact}`, ''] : []),
@@ -101,6 +107,7 @@ export function morningReportEmail(
         (when.jobs.attention.length > 0 ? `<ul>${when.jobs.attention.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>` : '') +
         (when.jobs.quiet ? `<p style="color:#666">${escape(when.jobs.quiet)}</p>` : '')
       : '') +
+    (when.social ? `<p><strong>Social, yesterday at 21:00:</strong> ${escape(when.social)}</p>` : '') +
     (when.floor ? `<p><strong>First letters:</strong> ${escape(when.floor)}</p>` : '') +
     (when.nextActions ? `<p><strong>Next actions:</strong> ${escape(when.nextActions)}</p>` : '') +
     (when.perContact ? `<p><strong>Messages per contact, last 7 days:</strong> ${escape(when.perContact)}</p>` : '') +

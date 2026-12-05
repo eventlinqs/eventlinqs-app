@@ -68,6 +68,11 @@ docs/scope/*
 docs/verification/*
 !docs/verification/LAUNCH-READINESS.md
 !docs/verification/launch-readiness/
+# LAW 57 (5 December 2026): scripts/guards/lessons-register.mjs judges the lessons register on every host, so the
+# register is uploaded; the doctrine beside it is not read by any build-time script.
+!docs/engineering/
+docs/engineering/*
+!docs/engineering/ENGINEERING-LESSONS-REGISTER.md
 design-captures
 research
 audit-v2

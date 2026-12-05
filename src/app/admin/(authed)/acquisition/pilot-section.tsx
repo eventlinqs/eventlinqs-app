@@ -3,6 +3,7 @@ import { pilotLine, readPilotContacts, readPilotMeasures, type PilotContact, typ
 import { openInApp } from '@/lib/outreach/daily-queue-math'
 import type { ContactChannel } from '@/lib/outreach/crm'
 import { recordPilotMessageAction } from './pilot-actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 /**
  * THE SOCIAL PILOT, IN ADMIN (law 31 narrowed by Lawal at 23:01 on 26 November 2026; the PM's car K lean, items K3 and K4).
@@ -70,9 +71,9 @@ export async function PilotSection() {
                             <option value="2">The day 4 follow up</option>
                           </select>
                         </label>
-                        <button type="submit" className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]">
+                        <PendingButton pending="Recording" className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]">
                           Record as sent
-                        </button>
+                        </PendingButton>
                       </div>
                     </form>
                   </li>

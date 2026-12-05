@@ -1,6 +1,7 @@
 import { wallClockToIso, type FoundEvent } from './collect'
 import { presenterIn } from './presenter'
 import { BALLARAT_PAGE_RULES } from './page-rules-ballarat'
+import { BENDIGO_PAGE_RULES } from './page-rules-bendigo'
 import { MELBOURNE_PAGE_RULES } from './page-rules-melbourne'
 import { GEELONG_PAGE_RULES } from './page-rules-geelong'
 
@@ -34,6 +35,12 @@ export type PageRule = {
    * price (src/lib/events/link-check.ts readByRule; the engine accuracy sweep, 6 November 2026).
    */
   readonly statesAvailability?: boolean
+  /**
+   * A list in pages: the further list pages to read after the first, named from the first page's own pager
+   * (bendigoregion.com.au lists about 10 listings a page; EL COMPLETION, 5 December 2026). Each is read as the first is
+   * (./collect-run.ts). Absent: the first list page only.
+   */
+  listPages?(html: string, pageUrl: string): readonly string[]
 }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' }
@@ -148,7 +155,7 @@ const geelongArtsCentre: PageRule = {
   },
 }
 
-export const PAGE_RULES: readonly PageRule[] = [geelongArtsCentre, ...GEELONG_PAGE_RULES, ...BALLARAT_PAGE_RULES, ...MELBOURNE_PAGE_RULES]
+export const PAGE_RULES: readonly PageRule[] = [geelongArtsCentre, ...GEELONG_PAGE_RULES, ...BALLARAT_PAGE_RULES, ...BENDIGO_PAGE_RULES, ...MELBOURNE_PAGE_RULES]
 
 function hostOf(url: string): string | null {
   try {

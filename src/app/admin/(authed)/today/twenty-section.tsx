@@ -4,6 +4,7 @@ import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { SENT_RECENT_DAYS, type SentRecent, type TwentyView } from '@/lib/outreach/twenty-view'
 import { DailyQueueItem } from '../acquisition/daily-queue-item'
 import { logReplyAction, markSentAction } from '../acquisition/actions'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 const OPEN_LABEL = { instagram: 'Open in Instagram', facebook: 'Open their Page', website_form: 'Open the form', email: 'Open in mail' } as const
 const BASIS_WORDS: Record<string, string> = {
@@ -147,7 +148,7 @@ export function SentRecentlySection({ view }: { view: { ok: true; v: readonly Se
                     Their words (paste, if you have them)
                     <textarea name="wording" rows={2} maxLength={5000} className="mt-1 block w-full rounded-lg border border-[var(--admin-line)] bg-[var(--admin-paper)] px-3 py-2 text-sm text-[var(--admin-ink)]" />
                   </label>
-                  <button type="submit" className={RECORD}>Record</button>
+                  <PendingButton pending="Recording" className={RECORD}>Record</PendingButton>
                 </form>
               </li>
             ))}

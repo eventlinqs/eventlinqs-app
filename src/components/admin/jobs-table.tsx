@@ -11,7 +11,7 @@ import { ADMIN_CELL, ADMIN_CELL_LABEL, ADMIN_CELL_NAME, ADMIN_ROW, ADMIN_ROW_CON
  * (one day) and /admin/automation/jobs (the last 24 hours). Server component.
  */
 
-const VERDICT_TONE: Record<JobVerdict, ChipTone> = { Passed: 'ok', Failed: 'fault', 'Partially completed': 'waits', 'Not yet due': 'off', Unverified: 'info' }
+const VERDICT_TONE: Record<JobVerdict, ChipTone> = { PASS: 'ok', FAIL: 'fault', PARTIAL: 'waits', NOT_DUE: 'off', NO_ELIGIBLE_INPUT: 'off', BLOCKED_EXTERNAL: 'waits', BLOCKED_AUTHORITY: 'waits', UNVERIFIED: 'info' }
 
 export function JobsTable({ jobs, caption, day }: { jobs: readonly JobOfDay[]; caption: string; day: string }) {
   return (
@@ -32,7 +32,7 @@ export function JobsTable({ jobs, caption, day }: { jobs: readonly JobOfDay[]; c
           {jobs.map((j) => (
             <tr key={j.job} className={ADMIN_ROW} data-job={j.job} data-verdict={j.verdict}>
               <td className={ADMIN_CELL_NAME}>
-                <Link href={`/admin/automation/jobs/${encodeURIComponent(j.job)}?date=${day}`} className={`${ADMIN_ROW_CONTROL} font-semibold text-[var(--admin-ink)] underline-offset-2 hover:underline`}>
+                <Link prefetch={false} href={`/admin/automation/jobs/${encodeURIComponent(j.job)}?date=${day}`} className={`${ADMIN_ROW_CONTROL} font-semibold text-[var(--admin-ink)] underline-offset-2 hover:underline`}>
                   {j.job}
                 </Link>
                 <p className="text-xs text-[var(--admin-muted)]">{j.area}</p>

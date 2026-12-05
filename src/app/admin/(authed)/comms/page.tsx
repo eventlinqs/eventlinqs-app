@@ -10,6 +10,7 @@ import { readDecisions } from '@/lib/comms/decisions'
 import { approveAndSendAction, closeWithoutReplyAction } from './actions'
 import { graphConfigFromEnv } from '@/lib/outreach/graph'
 import { graphIdOf, graphPhotosOf, type InboundAttachment } from '@/lib/comms/inbound-attachments'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -137,9 +138,9 @@ export default async function AdminCommsCentrePage({ searchParams }: { searchPar
                   </label>
                   <textarea id={`body-${d.replyId}`} name="body" required rows={9} maxLength={5000} defaultValue={d.drafted} className="rounded-lg border border-[var(--admin-line-strong)] bg-[var(--admin-paper)] px-3 py-2 text-sm text-[var(--admin-ink)]" />
                   <div className="flex flex-wrap gap-3">
-                    <button type="submit" className="min-h-11 rounded-lg bg-[var(--admin-ink)] px-4 text-sm font-semibold text-[var(--admin-paper)]">
+                    <PendingButton pending="Approving and sending" className="min-h-11 rounded-lg bg-[var(--admin-ink)] px-4 text-sm font-semibold text-[var(--admin-paper)]">
                       Approve and send
-                    </button>
+                    </PendingButton>
                   </div>
                 </form>
               ) : (
@@ -147,9 +148,9 @@ export default async function AdminCommsCentrePage({ searchParams }: { searchPar
               )}
               <form action={closeWithoutReplyAction} className="mt-3">
                 <input type="hidden" name="replyId" value={d.replyId} />
-                <button type="submit" className="min-h-11 rounded-lg border border-[var(--admin-line-strong)] px-4 text-sm font-medium text-[var(--admin-ink)]">
+                <PendingButton pending="Closing" className="min-h-11 rounded-lg border border-[var(--admin-line-strong)] px-4 text-sm font-medium text-[var(--admin-ink)]">
                   Close without a reply
-                </button>
+                </PendingButton>
               </form>
             </li>
           ))}

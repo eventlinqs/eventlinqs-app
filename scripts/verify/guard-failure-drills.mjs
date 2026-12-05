@@ -266,6 +266,18 @@ const AUDIENCE_PAGE =
 
 const DRILLS = [
   /*
+   * lessons-register (LAW 57, the founder's 08:47 of 5 December 2026, rule 3: enforced by machine, not memory): a row
+   * claimed QUALIFIED while its regression test names no file, the way a register drifts from its proof.
+   */
+  {
+    name: 'a lessons register row is raised to QUALIFIED with no regression test by path',
+    guard: `${GUARDS}/lessons-register.mjs`,
+    file: 'docs/engineering/ENGINEERING-LESSONS-REGISTER.md',
+    find: 'Regression test: the all rejected incident, red first (spec s38). Applies: EL, BP, all. Status: OPEN.',
+    replace: 'Regression test: the all rejected incident, red first (spec s38). Applies: EL, BP, all. Status: QUALIFIED.',
+    expect: 'names no regression test by path',
+  },
+  /*
    * mutation-revalidates' write through a library function (train AE, 20 November 2026, T5): the photo page's press as it
    * stood on main, a bare path refreshed only when the cover changed, so the night kept its old render.
    */
@@ -401,6 +413,18 @@ const DRILLS = [
     find: "      const res = await fetch('/api/contact', {",
     replace: "      window.location.href = `mailto:${contactAddress('hello')}`\n      const res = await fetch('/api/contact', {",
     expect: 'hands the visitor to a mail app',
+  },
+  /*
+   * admin-presses-show-pending (EL COMPLETION, 5 December 2026; Lawal's 10:14 section 27, lessons register row 36):
+   * a press on the admin seemed to do nothing. The regression is a press going back to a bare submit.
+   */
+  {
+    name: 'an admin press is a bare submit again',
+    guard: `${GUARDS}/admin-presses-show-pending.mjs`,
+    file: 'src/app/admin/(authed)/comms/page.tsx',
+    find: '<PendingButton pending="Approving and sending"',
+    replace: '<button type="submit"',
+    expect: 'is a press with no pending state',
   },
   /*
    * no-photo-credit-on-pages (WINDOW 5C, 21 November 2026; law 17 (d) as narrowed 19 November 2026): the event page,

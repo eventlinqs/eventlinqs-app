@@ -30,6 +30,7 @@ import { readTimetable } from '@/lib/ops/timetable-read'
 import { readLessons } from '@/lib/ops/lessons'
 import { melbourneMinutes } from '@/lib/ops/timetable'
 import { readClock, readTimesLine } from '@/lib/admin/read-timing'
+import { PendingButton } from '@/components/admin/ui/pending-button'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -340,9 +341,9 @@ async function TodayQueue({ queueP }: { queueP: Reads['queueP'] }) {
             // its checks; a piece that fails one stays here and the message says why.
             <form action={approveWeekAction} className="mt-3">
               <input type="hidden" name="from" value="today" />
-              <button type="submit" data-approve-all className={APPROVE}>
+              <PendingButton pending="Checking and approving" data-approve-all className={APPROVE}>
                 Approve all {section.items.length}
-              </button>
+              </PendingButton>
             </form>
           ) : null}
 
@@ -367,9 +368,9 @@ async function TodayQueue({ queueP }: { queueP: Reads['queueP'] }) {
                     <form action={approvePieceAction} className="mt-2">
                       <input type="hidden" name="piece" value={item.approvePiece} />
                       <input type="hidden" name="from" value="today" />
-                      <button type="submit" data-approve={item.approvePiece} className={APPROVE}>
+                      <PendingButton pending="Checking and approving" data-approve={item.approvePiece} className={APPROVE}>
                         Approve
-                      </button>
+                      </PendingButton>
                     </form>
                   ) : null}
                 </li>
