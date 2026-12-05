@@ -16,7 +16,7 @@ import { sameVenue } from '@/lib/events/booking-links'
 import { PLATFORM_TIME_ZONE } from '@/lib/dates/event-time'
 import { judgeCandidate, sourceHostOf, type CandidateReason, type Confidence } from './judge'
 import { eventPagesFromListPage, eventPagesFromSitemap, isSitemap, pageRuleFor } from './page-rules'
-import { HUNT_HOLDS, huntVenue, likelyDuplicate, plausibleHuntStart, type HuntSource } from './headline-hunt'
+import { HUNT_HOLDS, huntHolds, huntVenue, likelyDuplicate, plausibleHuntStart, type HuntSource } from './headline-hunt'
 import { canaryOpen, inCanaryTenth } from './canary'
 import { nightsThatLeft } from './left-source'
 import { CAPTURE_RULE_PER_RUN, captureDecision, underCaptureRule } from './capture-rule'
@@ -584,6 +584,16 @@ export async function runCollection(
                 !likelyDuplicate(plan.event, known, ruleSource.citySlug, (iso) => platformDay(new Date(iso)))
                   ? (captureVenue ?? huntVenue(ruleSource, plan.event.venueName))
                   : null
+              /* NO HOLD WITHOUT ITS REASON (lessons register row 89; Lawal's 19:35 (4) and 19:42 (2) of 5 December 2026): a
+                 high confidence new night from a rule source that the rule does not publish lands for a person WITH the
+                 rule's check that held it, never silent (read on production that day: 143 waiting rows with no reason). */
+              if (ruleSource && plan.kind === 'new' && huntAt === null && confidence === 'high') {
+                const held = huntHolds(plan.event, ruleSource, known, captureVenue, (iso) => platformDay(new Date(iso)))
+                if (held.length > 0) {
+                  reasons.push(...held)
+                  confidence = 'low'
+                }
+              }
               /* ONE PUBLICATION GATE (car 46; LAW 19 section 4; the independent review's gate gap): a hunt night is listed by
                  the rule only at high confidence, through its candidate row, the way the database's own check
                  (listing_candidates_decided_by) allows; anything less lands for a person, with its reasons. The direct

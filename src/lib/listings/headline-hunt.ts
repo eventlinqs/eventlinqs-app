@@ -247,9 +247,39 @@ export function huntDecision(
 }
 
 /** The held venue name a night's own venue words name, when it is one this page speaks for; else null. */
+/**
+ * NO HOLD WITHOUT ITS REASON (lessons register row 89; Lawal's 19:35 (4) and 19:42 (2) of 5 December 2026: every
+ * waiting found event is held WITH its reason, its next check and its owner, never simply "held for a person"). The
+ * rule's own checks that keep a high confidence new night from a rule source off the site, each as the reason the
+ * database allows (listing_candidates_reasons_known): a start before 9 am in Melbourne (implausible_time), a likely
+ * duplicate of a listed night (similar_listing), a venue the source's own list does not name (venue_not_known). Empty
+ * when the rule would publish it. Pure.
+ */
+export function huntHolds(
+  night: { title: string; startsAt: string; venueName: string },
+  rule: HuntSource,
+  known: readonly { title: string; startsAt: string; endsAt?: string | null; citySlug?: string | null }[],
+  venue: string | null,
+  dayOf: (iso: string) => string,
+): ('implausible_time' | 'similar_listing' | 'venue_not_known')[] {
+  const holds: ('implausible_time' | 'similar_listing' | 'venue_not_known')[] = []
+  if (!plausibleHuntStart(night.startsAt)) holds.push('implausible_time')
+  if (likelyDuplicate(night, known, rule.citySlug, dayOf)) holds.push('similar_listing')
+  if ((venue ?? huntVenue(rule, night.venueName)) === null) holds.push('venue_not_known')
+  return holds
+}
+
 export function huntVenue(hunt: HuntSource, venueName: string): string | null {
   const v = fold(venueName)
   const alias = hunt.aliases?.[v]
   if (alias && hunt.venues.includes(alias)) return alias
-  return hunt.venues.find((name) => v === fold(name) || v.startsWith(`${fold(name)} `) || (v.length > 6 && fold(name).startsWith(`${v} `))) ?? null
+  const named = (words: string) => hunt.venues.find((name) => words === fold(name) || words.startsWith(`${fold(name)} `))
+  const direct = hunt.venues.find((name) => v === fold(name) || v.startsWith(`${fold(name)} `) || (v.length > 6 && fold(name).startsWith(`${v} `)))
+  if (direct) return direct
+  /* A ROOM NAMED AT THE VENUE IS THE VENUE (lessons register row 89; read on production on 5 December 2026: 50 Comedy
+     Republic nights stated in "Theatre at Comedy Republic" and 8 in "Bar at Comedy Republic" waited for a person with no
+     reason, because only the venue's own name matched). The night's own words say where the room is: the words after the
+     last " at " name one of this source's venues. Anything else is still not the venue. */
+  const at = v.lastIndexOf(' at ')
+  return at > 0 ? (named(v.slice(at + 4)) ?? null) : null
 }
