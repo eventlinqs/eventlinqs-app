@@ -5,7 +5,7 @@ import { FETCH_TIMEOUT_MS, type Fetcher } from '@/lib/listings/collect-run'
 import { readPlatformOrganiserIds } from '@/lib/growth/platform-organiser'
 import { AGAINST, FREE_MAIL, addressKind, addressesOn, domainOf, quoteFor, words } from './basis-find'
 import { ACQ_GUIDE_CITIES } from './acq-target'
-import { engineCheck } from './basis-pool'
+import { engineCheck, POOL_HOUR, POOL_MINUTE_FROM } from './basis-pool'
 import { organiserCitySlugs } from './organiser-city'
 
 /**
@@ -35,12 +35,17 @@ export type UntickedContact = {
   readonly cityKnown?: boolean
   /** The https page the organiser was found running events on (organisers.found_on), the relevance evidence when no city is known. */
   readonly eventsSeenOn?: string | null
+  /** The Melbourne day the engine last read this contact's page (engine_checked_on), or null when it never has. */
+  readonly checkedOn?: string | null
 }
 
 export type RecheckOutcome = { readonly contactId: string; readonly address: string; readonly outcome: string }
 
 export interface RecheckStore {
-  unticked(): Promise<UntickedContact[]>
+  /** Every contact the engine has not cleared itself; with `only`, those of them among the contacts named. */
+  unticked(only?: readonly string[]): Promise<UntickedContact[]>
+  /** The contacts a drafted first letter is held for, waiting to queue. */
+  waitingLetters?(): Promise<readonly string[]>
   /** The engine's check with the page as read: 'checked' once the copy is saved and the contact ticked. */
   check(r: { organiserId: string; address: string; pageUrl: string; pageHtml: string; inGuideCity: boolean; eventsSeenOn?: string | null; kind: 'own domain' | 'free mail'; quote: string }): Promise<'checked' | 'left'>
   /** The reason the engine could not clear it, or that it did, with the day. */
@@ -84,10 +89,51 @@ export function recheckRefusal(c: UntickedContact, html: string): string | null 
 /** One turn: up to `cap` unticked contacts, each read once, each in its own guard; no new read past the deadline. */
 export async function recheckUnticked(store: RecheckStore, fetcher: Fetcher, now: Date, deadline: number, options: { cap?: number; pauseMs?: number } = {}): Promise<RecheckOutcome[]> {
   const cap = options.cap ?? RECHECK_PER_TURN
-  const pauseMs = options.pauseMs ?? 1000
+  return recheckContacts(store, fetcher, (await store.unticked()).slice(0, cap), now, deadline, options.pauseMs ?? 1000)
+}
+
+/**
+ * MONDAY IS PREPARED NOW, NEVER LEFT FOR THE NIGHT (Lawal's final directive of 6 December 2026, 04:26, section 11; the PM's
+ * 04:40 (4)(a)). A drafted first letter on the published address basis queues only once the engine's own check of its
+ * address is recorded (./self-queue.ts condition 4), and that check ran only in the 23:45 turn, so letters the engine
+ * drafted in the morning waited the whole day to queue: on production two drafted at 04:15 on Sunday 6 December waited
+ * for that night. Now every turn, before the self queue, the engine reads the page of each address a held first letter
+ * waits on, the same read and the same check as the night's, at most once a Melbourne day for each address (a page read
+ * today, cleared or not, waits for the 23:45 turn or tomorrow) and at most WAITING_RECHECK_PER_TURN a turn, politely, so
+ * the letter queues in the same turn for the next send window. Only the send waits for the weekend (LAW 55): preparing,
+ * checking and queuing never do.
+ */
+export const WAITING_RECHECK_PER_TURN = 10
+
+/** How long after a run's start the waiting letters' reads may begin: the run's other steps keep the rest of its time. */
+export const WAITING_RECHECK_BUDGET_MS = 90_000
+
+/** Whether this turn reads the waiting letters' pages: every turn but the night's two pool turns (23:30 and 23:45 in Melbourne), which read their own. Pure. */
+export function readsWaitingThisTurn(now: Date, zone = 'Australia/Melbourne'): boolean {
+  const parts = new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now)
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value)
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value)
+  return !(hour === POOL_HOUR && minute >= POOL_MINUTE_FROM && minute < POOL_MINUTE_FROM + 30)
+}
+
+/** Whether a contact's page is read this turn for the letter waiting on it: a letter waits, and it was not read today. Pure. */
+export function waitingDue(c: UntickedContact, waiting: ReadonlySet<string>, day: string): boolean {
+  return waiting.has(c.contactId) && (c.checkedOn ?? null) !== day
+}
+
+export async function recheckWaiting(store: RecheckStore, fetcher: Fetcher, now: Date, deadline: number, options: { cap?: number; pauseMs?: number } = {}): Promise<RecheckOutcome[]> {
+  if (!store.waitingLetters) return []
+  const waiting = [...new Set(await store.waitingLetters())]
+  if (waiting.length === 0) return []
+  const day = melbourneDay(now)
+  const due = (await store.unticked(waiting)).filter((c) => waitingDue(c, new Set(waiting), day))
+  return recheckContacts(store, fetcher, due.slice(0, options.cap ?? WAITING_RECHECK_PER_TURN), now, deadline, options.pauseMs ?? 1000)
+}
+
+async function recheckContacts(store: RecheckStore, fetcher: Fetcher, contacts: readonly UntickedContact[], now: Date, deadline: number, pauseMs: number): Promise<RecheckOutcome[]> {
   const day = melbourneDay(now)
   const out: RecheckOutcome[] = []
-  for (const c of (await store.unticked()).slice(0, cap)) {
+  for (const c of contacts) {
     if (Date.now() >= deadline) break
     let outcome: string
     try {
@@ -151,10 +197,13 @@ type Db = SupabaseClient<Database>
  */
 export function engineRecheckStore(db: Db): RecheckStore {
   return {
-    async unticked() {
-      const { data, error } = await db
+    async unticked(only) {
+      if (only && only.length === 0) return []
+      let read = db
         .from('organiser_contacts')
         .select('id, organiser_id, address, published_on_url, engine_checked_on, organisers(id, website_url, found_on, organisation_id)')
+      if (only) read = read.in('id', [...only])
+      const { data, error } = await read
         .eq('channel', 'email')
         .eq('basis', 'conspicuous_publication')
         /* EVERY ADDRESS THE ENGINE HAS NOT CLEARED ITSELF (Lawal, 5 December 2026, 19:42 (1): "The engine's own recorded
@@ -168,7 +217,7 @@ export function engineRecheckStore(db: Db): RecheckStore {
         .limit(500)
       if (error) throw new Error(`the unticked contacts could not be read: ${error.message}`)
       const platform = await readPlatformOrganiserIds(db)
-      type Row = { id: string; organiser_id: string; address: string; published_on_url: string; organisers: { id: string; website_url: string | null; found_on: string | null; organisation_id: string | null } | null }
+      type Row = { id: string; organiser_id: string; address: string; published_on_url: string; engine_checked_on: string | null; organisers: { id: string; website_url: string | null; found_on: string | null; organisation_id: string | null } | null }
       const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.organisers && !platform.has(r.organiser_id))
       const cities = await organiserCitySlugs(
         db,
@@ -188,6 +237,7 @@ export function engineRecheckStore(db: Db): RecheckStore {
         inGuideCity: ACQ_GUIDE_CITIES.includes(cities.get(r.organiser_id) ?? ''),
         cityKnown: cities.has(r.organiser_id),
         eventsSeenOn: r.organisers?.found_on && /^https:\/\/\S+$/i.test(r.organisers.found_on) ? r.organisers.found_on : null,
+        checkedOn: r.engine_checked_on ?? null,
       }))
     },
     check(r) {
