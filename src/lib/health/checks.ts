@@ -13,6 +13,7 @@ import { mintOrderAccessToken, verifyOrderAccessToken } from '@/lib/orders/order
 import { overallStatus as rollUp, type HealthResult, type Severity } from '@/lib/health/result'
 import { checkOrderAttribution } from '@/lib/health/attribution-check'
 import { checkMorningReport } from '@/lib/health/report-check'
+import { checkOverdueJobs } from '@/lib/health/overdue-jobs-check'
 import { sharedRun } from '@/lib/health/shared-run'
 import { readBlotatoTargets } from '@/lib/social/blotato-targets'
 
@@ -750,6 +751,9 @@ export async function runAllChecks(opts?: { drill?: string }): Promise<HealthRes
     timed('order_attribution', () => checkOrderAttribution(createAdminClient())),
     // The 08:00 report watched from outside itself (automation architecture, section 30; master order item 7).
     timed('morning_report', () => checkMorningReport(createAdminClient())),
+    // A scheduled job silent since it was due, caught within minutes (automation architecture, sections 26 and 28;
+    // master order item 6), not in the next morning's report.
+    timed('jobs_overdue', () => checkOverdueJobs(createAdminClient())),
   ])
 
   if (!drill) return results
