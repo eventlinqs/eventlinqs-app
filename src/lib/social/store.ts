@@ -16,6 +16,7 @@ import { CANONICAL_HOST } from '@/lib/site-url'
 import { learn, planMoments, scheduleWindowOf, weekendDaysOf, withStartingCalendar, type CadenceRule, type PostOutcome, type SocialFormat, type SocialPlatform } from './cadence'
 import { applyDailyFloor, rhythmDays, type FloorPiece } from './daily-rhythm'
 import { languageFaults, ON_NOW, PIECE_RULES_SINCE, pieceCorrections, pieceQuality, printsADayOver, type QualityNight } from './piece-quality'
+import { needsAPerson } from '@/lib/ops/plan-check'
 import { correctPlaceLines, knownVenueIndex, type KnownVenues } from './venue-identity'
 import { pastLatest, timingOf, type Timing, type TimingNight } from './timing'
 import { law37Refusal } from './law37'
@@ -2420,6 +2421,45 @@ export async function recordPiecePosting(db: Db, input: { readonly pieceId: stri
   const { error } = await db.from('social_piece_postings').insert({ piece_id: input.pieceId, approval_id: approval.id as string, post_url: input.postUrl, posted_at: input.now.toISOString(), recorded_by: input.by, platform: networkOfPost(input.postUrl) })
   if (error) return { state: 'refused', reason: error.code === '23505' ? 'This piece is recorded already on that network.' : (refusalOf(error.message) ?? error.message) }
   return { state: 'done' }
+}
+
+/**
+ * THE PIECES ONLY A PERSON CAN SETTLE (car 24): of the given drafted pieces, those the standing policy's own bar refuses for
+ * a reason only a person can settle (plan-check.ts needsAPerson). The hourly reminder names only these. A failed read throws.
+ */
+export async function piecesNeedingAPerson(db: Db, pieceIds: readonly string[]): Promise<string[]> {
+  const out: string[] = []
+  for (const id of pieceIds) {
+    const rev = await newestRevision(db, id)
+    if (rev && policyRefusals(rev, await drawnAtOf(db, id, rev)).some(needsAPerson)) out.push(id)
+  }
+  return out
+}
+
+/**
+ * WHETHER THE MAKER DRAWS ITS OWN PIECE AGAIN (car 24; carousel-make.ts keptOrDrawnAgain): null while the piece's newest
+ * version is approved or posted, was set aside by anyone but the maker, or is as the code in force would draw it; else the
+ * corrections the code in force would make, and whether the maker set it aside already on a run that could not hold its
+ * record (so this run finishes it). `asideMark` is the words the maker's set aside begins with. A failed read throws.
+ */
+export async function makerRedrawOf(db: Db, pieceId: string, asideMark: string): Promise<{ readonly reason: string; readonly asideAlready: boolean } | null> {
+  const rev = await newestRevision(db, pieceId)
+  if (!rev) return null
+  const [apps, decs, posts] = await Promise.all([
+    db.from('social_piece_approvals').select('revision').eq('piece_id', pieceId).eq('revision', rev.version).limit(1),
+    db.from('social_piece_decisions').select('reason').eq('piece_id', pieceId).eq('revision', rev.version).eq('decision', 'rejected').limit(5),
+    db.from('social_piece_postings').select('piece_id').eq('piece_id', pieceId).limit(1),
+  ])
+  const fault = apps.error ?? decs.error ?? posts.error
+  if (fault) throw new Error(`piece ${pieceId}'s approvals, decisions or postings could not be read: ${fault.message}`)
+  if ((apps.data ?? []).length > 0 || (posts.data ?? []).length > 0) return null
+  const rejected = (decs.data ?? []) as { reason: string | null }[]
+  const mine = rejected.find((d) => (d.reason ?? '').startsWith(asideMark))
+  if (mine) return { reason: (mine.reason ?? '').slice(asideMark.length).trim(), asideAlready: true }
+  if (rejected.length > 0) return null
+  const captions = [rev.caption, ...Object.values(rev.versions ?? {}).map((v) => (v as { caption?: string } | null)?.caption ?? '')].filter((c) => c.trim())
+  const corrections = pieceCorrections({ slides: rev.slides, caption: rev.caption, captions, madeAt: await drawnAtOf(db, pieceId, rev) })
+  return corrections.length > 0 ? { reason: corrections.join(' '), asideAlready: false } : null
 }
 
 /** K7: the founder rejects a piece's newest version, saying why; it stays rejected until it is edited or regenerated. */

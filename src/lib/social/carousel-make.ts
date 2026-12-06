@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IntakeImage, IntakeInput, RestsOn } from '@/lib/creative/intake'
 import { CANONICAL_HOST } from '@/lib/site-url'
-import { standardTags, tagWord, weekStartOf, type CampaignCity, type CampaignNight, type Slide } from './campaign'
+import { standardTags, tagWord, weekStartOf, withPostTitle, type CampaignCity, type CampaignNight, type Slide } from './campaign'
 import { carouselDesign, carouselNightOf, carouselPostAt, carouselTimeline, cityCoverPhotos, placeOfNight, type CarouselDesign } from './city-carousel'
 import { cityStoryDesign, storyDayToDraw, storyTimeline } from './city-story'
 import { goHop } from './go-hop'
@@ -74,7 +74,8 @@ export function carouselIntake(input: {
     images: [...input.images],
     captions: { instagram: design.captions.instagram, facebook: design.captions.facebook },
     destinations: ['instagram', 'facebook'],
-    facts: design.nights.map((n) => ({ eventId: n.eventId, title: n.title, startDate: n.startDate, endDate: n.endDate ?? null, venue: placeOfNight(n), organiser: n.organiser ?? null })),
+    // The listing's own title, as the intake's facts gate compares it; the slides and captions print the cleaned one.
+    facts: design.nights.map((n) => ({ eventId: n.eventId, title: n.sourceTitle ?? n.title, startDate: n.startDate, endDate: n.endDate ?? null, venue: placeOfNight(n), organiser: n.organiser ?? null })),
     link: design.link,
     // A city post is judged by its saves and shares (post-kind.ts; the playbook's sections 3a and 4).
     objective: 'engagement',
@@ -138,6 +139,45 @@ export type CarouselDeps = {
   readonly render: (slide: Slide, n: number, total: number, picture: SlidePicture, next: Slide | null, format: 'feed' | 'story') => Promise<Uint8Array>
   readonly store: (path: string, bytes: Uint8Array) => Promise<string>
   readonly intake: (input: IntakeInput) => Promise<{ readonly state: string; readonly pieceId?: string | null; readonly faults?: readonly string[]; readonly reason?: string }>
+  /** Whether the maker draws its own handed off piece again (store.ts makerRedrawOf; car 24). Absent: never. */
+  readonly redrawOf?: (pieceId: string) => Promise<{ readonly reason: string; readonly asideAlready: boolean } | null>
+  /** Sets a piece aside with its reason in the standing policy's name: null when done, else why not. */
+  readonly setAside?: (pieceId: string, reason: string) => Promise<string | null>
+}
+
+/** The words the maker's set aside begins with, so a later run knows the piece as its own (store.ts makerRedrawOf). */
+export const MAKER_SET_ASIDE = 'Set aside by the maker: the code in force would draw it again:'
+
+/**
+ * A RECORD MADE ALREADY IS KEPT, UNLESS THE CODE IN FORCE WOULD DRAW ITS PIECE AGAIN (car 24; the PM's 06:40 of 6 December
+ * 2026: "a piece the code would draw again is the engine's to redraw and publish, or to hold with its reason and next try,
+ * never Lawal's queue"). A record received or passed is kept, as is one handed off whose piece is approved, posted, set
+ * aside by anyone else, or as the code in force draws it. A piece still waiting that the code in force would draw again is
+ * set aside first, with its reason, in the standing policy's name (deps.setAside), so it can never post beside the new one;
+ * then its record is held with the same reason and the maker draws again on this run. A piece that cannot be set aside
+ * is kept as it is, said, and nothing is drawn twice; the next run tries again. True when the run keeps what it has.
+ */
+async function keptOrDrawnAgain(db: Db, briefId: string, now: Date, deps: CarouselDeps, say: (state: CarouselMade['state'], line: string) => void): Promise<boolean> {
+  const { data: had, error: herr } = await db.from('creative_intake').select('id, state, piece_id').eq('brief_id', briefId)
+  if (herr) throw new Error(`its earlier records could not be read: ${herr.message}`)
+  const live = ((had ?? []) as { id?: string; state: string; piece_id: string | null }[]).find((r) => r.state === 'received' || r.state === 'passed' || r.state === 'handed_off')
+  if (!live) return false
+  const again = live.state === 'handed_off' && live.piece_id && live.id && deps.redrawOf && deps.setAside ? await deps.redrawOf(live.piece_id) : null
+  if (!again || !live.piece_id || !live.id || !deps.setAside) {
+    say('kept', `made already (${live.state}${live.piece_id ? `, piece ${live.piece_id}` : ''}); never made twice.`)
+    return true
+  }
+  const reason = `${MAKER_SET_ASIDE} ${again.reason}`
+  if (!again.asideAlready) {
+    const aside = await deps.setAside(live.piece_id, reason)
+    if (aside) {
+      say('kept', `made already (piece ${live.piece_id}); the code in force would draw it again, but it could not be set aside (${aside}), so it is kept and never drawn twice; the next run tries again.`)
+      return true
+    }
+  }
+  const { error: uerr } = await db.from('creative_intake').update({ state: 'held', checked_at: now.toISOString(), checked_stage: 'intake', check_reasons: [reason.slice(0, 1000)] }).eq('id', live.id)
+  if (uerr) throw new Error(`its piece ${live.piece_id} is set aside, but its record could not be held (${uerr.message}); the next run holds it`)
+  return false
 }
 
 /**
@@ -155,14 +195,10 @@ export async function makeWeeklyCarousels(db: Db, input: { readonly now: Date; r
     const say = (state: CarouselMade['state'], line: string) => out.push({ city: city.slug, weekStart: week.weekStart, state, line: `${city.name}, the week of ${week.weekStart}: ${line}` })
     try {
       const briefId = briefIdOf(city.slug, week.weekStart)
-      const { data: had, error: herr } = await db.from('creative_intake').select('state, piece_id').eq('brief_id', briefId)
-      if (herr) throw new Error(`its earlier records could not be read: ${herr.message}`)
-      const live = ((had ?? []) as { state: string; piece_id: string | null }[]).find((r) => r.state === 'received' || r.state === 'passed' || r.state === 'handed_off')
-      if (live) {
-        say('kept', `made already (${live.state}${live.piece_id ? `, piece ${live.piece_id}` : ''}); never made twice.`)
-        continue
-      }
-      const nights = (await deps.readNights(db, [city], week.weekStart, input.now)).filter((n) => n.citySlug === city.slug)
+      if (await keptOrDrawnAgain(db, briefId, input.now, deps, say)) continue
+      // Every title cleaned once at the maker's entry, as the planner cleans its own (car 23): its slides and captions
+      // print the title the language gate passes, and the record's facts keep the listing's own.
+      const nights = (await deps.readNights(db, [city], week.weekStart, input.now)).filter((n) => n.citySlug === city.slug).map(withPostTitle)
       const design = carouselDesign({
         city,
         nights: nights.map((n) => carouselNightOf(n)),
@@ -224,14 +260,8 @@ export async function makeDailyStories(db: Db, input: { readonly now: Date; read
     const say = (state: CarouselMade['state'], line: string) => out.push({ city: city.slug, weekStart: day, state, line: `${city.name}'s story of ${day}: ${line}` })
     try {
       const briefId = storyBriefIdOf(city.slug, day)
-      const { data: had, error: herr } = await db.from('creative_intake').select('state, piece_id').eq('brief_id', briefId)
-      if (herr) throw new Error(`its earlier records could not be read: ${herr.message}`)
-      const live = ((had ?? []) as { state: string; piece_id: string | null }[]).find((r) => r.state === 'received' || r.state === 'passed' || r.state === 'handed_off')
-      if (live) {
-        say('kept', `made already (${live.state}${live.piece_id ? `, piece ${live.piece_id}` : ''}); never made twice.`)
-        continue
-      }
-      const nights = await deps.readNights(db, [city], weekStartOf(input.now), input.now)
+      if (await keptOrDrawnAgain(db, briefId, input.now, deps, say)) continue
+      const nights = (await deps.readNights(db, [city], weekStartOf(input.now), input.now)).map(withPostTitle)
       const design = cityStoryDesign({
         city,
         nights,
@@ -261,7 +291,7 @@ export async function makeDailyStories(db: Db, input: { readonly now: Date; read
         images: [{ url, restsOn: rests.restsOn[0] }],
         captions: design.captions,
         destinations: ['instagram', 'facebook'],
-        facts: design.picks.map((n) => ({ eventId: n.eventId, title: n.title, startDate: n.startDate, endDate: n.endDate ?? null, venue: placeOfNight(n), organiser: n.organiser ?? null })),
+        facts: design.picks.map((n) => ({ eventId: n.eventId, title: n.sourceTitle ?? n.title, startDate: n.startDate, endDate: n.endDate ?? null, venue: placeOfNight(n), organiser: n.organiser ?? null })),
         link: design.link,
         objective: 'engagement',
         ...storyTimeline(day, design.picks),

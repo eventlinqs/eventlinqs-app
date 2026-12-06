@@ -42,14 +42,38 @@ export function planCheckWords(plan: readonly PlanRow[] | null, scheduledLaterTo
 }
 
 /**
- * M4 (the PM's 12:18 of 27 November 2026: "4 of this week's 7 pieces have no approval"): the drafted pieces the standing
- * policy cannot approve, so a person must, each named with its first reason. The 05:40 schedule run writes them on its own
- * row and emails hello@ the one line, so Lawal can approve them at /admin/social before 09:00. Pure.
+ * A REASON ONLY A PERSON CAN SETTLE (the PM's 06:40 of 6 December 2026, car 24): a finished file not yet looked at for a
+ * printed photo credit, or a slide that prints one (law 17: no photo credit printed, licence credits as ruled). The
+ * standing policy approves in the founder's name with no person reading the piece, so these wait for a person's look.
+ * Every other reason is the engine's own (a correction it draws again, a night that changed or ended, a slot gone): held
+ * with its reason and read again at the standing policy's next run (05:40, 06:40, 09:40, 12:40, 15:40 and 18:40), a
+ * piece the code in force would draw again drawn again first (redrawOlderLook each hour, the maker at 06:40), never a
+ * person's queue. Pure.
+ */
+export function needsAPerson(reason: string): boolean {
+  return /^Slide \d+ (is the approved file .*not yet looked at|prints the photo credit)/.test(reason)
+}
+
+/**
+ * M4 (the PM's 12:18 of 27 November 2026), narrowed by the PM's 06:40 of 6 December 2026 ("stop that email from asking him
+ * for routine approvals"): the drafted pieces the standing policy cannot approve FOR A REASON ONLY A PERSON CAN SETTLE,
+ * each named with that reason. The 05:40 schedule run writes them on its own row and emails hello@ the one line. Pure.
  */
 export function approvalsNeeded(plan: readonly (PlanRow & { readonly label: string })[] | null): string[] {
-  return (plan ?? []).filter((r) => !r.eligible).map((r) => `${r.label} (${reasonHead(r.reasons[0] ?? 'no reason given')})`)
+  return (plan ?? [])
+    .filter((r) => !r.eligible && r.reasons.some(needsAPerson))
+    .map((r) => `${r.label} (${reasonHead(r.reasons.find(needsAPerson) ?? 'no reason given')})`)
 }
 
 export function approvalsNeededWords(names: readonly string[]): string {
-  return names.length === 0 ? "no piece needs a person's approval" : `${names.length} need a person's approval at /admin/social: ${names.join('; ')}`
+  return names.length === 0 ? "no piece needs a person's approval" : `${names.length} ${names.length === 1 ? 'needs' : 'need'} a person's approval at /admin/social: ${names.join('; ')}`
+}
+
+/** The drafted pieces held for the engine's own reasons, each named with its first reason: written on the row, never mailed. Pure. */
+export function heldByTheEngine(plan: readonly (PlanRow & { readonly label: string })[] | null): string[] {
+  return (plan ?? []).filter((r) => !r.eligible && !r.reasons.some(needsAPerson)).map((r) => `${r.label} (${reasonHead(r.reasons[0] ?? 'no reason given')})`)
+}
+
+export function heldByTheEngineWords(names: readonly string[]): string {
+  return names.length === 0 ? '' : `; ${names.length} held by the engine, each with its reason, read again at the standing policy's next run: ${names.join('; ')}`
 }

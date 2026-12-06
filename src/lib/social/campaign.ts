@@ -870,6 +870,28 @@ export function cleanTitle(title: string): string {
   return t
 }
 
+/**
+ * A NIGHT AS EVERY DRAWING NAMES IT (car 23; the planner's own entry, planCampaignWeek and planApprovedSet): its title cleaned
+ * by postTitle, the listing's own title kept as sourceTitle for every check that compares it with the guide (the creative
+ * intake's facts gate compares the stated title exactly, creative/intake.ts). Pure.
+ */
+export function withPostTitle<T extends Pick<CampaignNight, 'title' | 'venueName' | 'sourceTitle'>>(n: T): T {
+  return { ...n, sourceTitle: n.sourceTitle ?? n.title, title: postTitle(n.title, n.venueName) }
+}
+
+/** Words as a caption reads them: lower case, letters and digits, apostrophes dropped, one space between. Pure. */
+const wordsOf = (s: string) => ` ${s.toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean).join(' ')} `
+
+/**
+ * WHETHER A TITLE ALREADY NAMES ITS PLACE (car 23): every whole word of the place, in order, inside the title. A line
+ * printing such a place after its title repeats it ('Comedy Republic Main Stage, Comedy Republic', production's story of
+ * 5 December 2026), which the language gate refuses (piece-quality.ts). The one rule for every line a drawing writes from
+ * a night: the planner's rows (rowLine) and the maker's caption lines (city-carousel.ts nightLineOf). Pure.
+ */
+export function titleNamesPlace(title: string, place: string): boolean {
+  return wordsOf(title).includes(wordsOf(place))
+}
+
 export function postTitle(title: string, venue: string | null): string {
   let t = cleanTitle(title)
   const suffix = t.match(/^(.*\S)\s*[-\u2013\u2014]\s*([^-\u2013\u2014]{2,40})$/)
@@ -878,7 +900,9 @@ export function postTitle(title: string, venue: string | null): string {
     const v = (venue ?? '').trim().toLowerCase()
     if (/\b(room|stage|bar|lounge|hall|studio|basement|front bar|band room|courtyard)\b/.test(tail) || (v && (tail === v || v.includes(tail)))) t = suffix[1].trim()
   }
-  const parts = t.split(/\s+[-\u2013\u2014]\s+/)
+  // A separator written with a space on one side only ('MWIJF- Annwen Roberts Quintet', production's own listing of
+  // December 2026) is the same separator: read as one, never printed as the source typed it (car 23).
+  const parts = t.split(/\s+[-\u2013\u2014]\s+|(?<=[A-Za-z0-9])[-\u2013\u2014]\s+(?=[A-Z0-9])/)
   if (parts.length >= 2) t = `${parts[0].trim()}: ${parts[1].trim()}`
   // A plural's possessive takes its apostrophe on every surface ('Mens T20I' reads "Men's T20I"), as cardTitle writes a row.
   t = t.replace(/\b(Men|Women|Children)s\b/g, (_m: string, who: string) => `${who}'s`)
@@ -1566,7 +1590,7 @@ export function rowLine(n: CampaignNight, sessions: readonly CampaignNight[] = [
   const list = (xs: readonly string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
   const when = days.length === 1 ? `${days[0]}, ${list(all.map(clockWords))}` : list(days.map((d) => `${d}, ${list(all.filter((x) => day(x) === d).map(clockWords))}`))
   const where = placeOf(n)
-  return `${when}: ${n.title}${place && where ? `, ${where}` : ''}`
+  return `${when}: ${n.title}${place && where && !titleNamesPlace(n.title, where) ? `, ${where}` : ''}`
 }
 
 /**
