@@ -6,8 +6,8 @@ import type { TimetableRow } from '@/lib/ops/timetable-read'
  * THE SELECTED DAY'S BUSINESS, READ FOR THAT DAY ONLY (Lawal, 5 December 2026, 20:53, sections 3, 4 and 6: "Historical
  * views must retrieve actual records for the selected period ... Every displayed metric must have an identifiable
  * meaning and traceable source"). Each figure is one definition over one table, bounded to [start, end):
- * - paid orders: orders created that day in a paid status (confirmed, partially refunded, refunded), AUD, test
- *   accounts left out, the dashboard's own GMV rule (src/app/admin/(authed)/page.tsx, PAY-02);
+ * - paid orders: orders created that day in a paid status (confirmed, partially refunded, refunded) with a total above
+ *   zero, AUD, test orders left out: the one definition, isPaidOrder (src/lib/admin/analytics.ts; section 11 (e));
  * - net sales: those orders' totals less their completed refunds (aggregateGmv), never gross sales as revenue (law 2);
  * - new organisers: organisations created that day, test accounts left out;
  * - events published: events whose published_at falls that day, test events left out.
@@ -45,10 +45,11 @@ export async function readDayBusiness(start: Date, end: Date): Promise<DayBusine
     let refunds: { amount_cents: number; status: string }[] = []
     if (orders.length > 0) {
       const r = await db.from('refunds').select('amount_cents, status').eq('status', 'completed').in('order_id', orders.map((o) => o.id)).returns<{ amount_cents: number; status: string }[]>()
-      if (r.error) return { paidOrders: { ok: true, value: orders.length }, netSalesCents: { ok: false, why: why(r.error) } }
+      if (r.error) return { paidOrders: { ok: true, value: aggregateGmv(orders, []).paidOrders }, netSalesCents: { ok: false, why: why(r.error) } }
       refunds = r.data ?? []
     }
-    return { paidOrders: { ok: true, value: orders.length }, netSalesCents: { ok: true, value: aggregateGmv(orders, refunds).netGmvCents } }
+    const gmv = aggregateGmv(orders, refunds)
+    return { paidOrders: { ok: true, value: gmv.paidOrders }, netSalesCents: { ok: true, value: gmv.netGmvCents } }
   })().catch((e: unknown) => ({ paidOrders: { ok: false as const, why: why(e) }, netSalesCents: { ok: false as const, why: why(e) } }))
   const organisersP = (async (): Promise<Figure> => {
     const { count, error } = await db.from('organisations').select('id', { count: 'exact', head: true }).gte('created_at', from).lt('created_at', to).eq('is_test', false)

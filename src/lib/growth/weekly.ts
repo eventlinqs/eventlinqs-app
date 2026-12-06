@@ -130,6 +130,8 @@ export async function readGrowthRows(spanFrom: string, spanTo: string): Promise<
         .from('orders')
         .select('total_cents, platform_fee_cents, status, created_at, organisation_id, event_id, platform_fee_retained_cents, stripe_processing_estimate_cents, refunds(amount_cents, status), tickets(count)')
         .eq('currency', 'AUD')
+        // Never a test order in a sales, revenue or ticket figure (the PM's 22:50 of 28 November, fix (d)).
+        .eq('is_test', false)
         .lt('created_at', spanTo)
         .order('id', { ascending: true })
         .range(from, to),

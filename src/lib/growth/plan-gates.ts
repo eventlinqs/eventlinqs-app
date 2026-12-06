@@ -30,7 +30,7 @@ export async function readPlanGates(now: Date = new Date()): Promise<GateStandin
         .or(listingWindowOrPredicate(now)).order('id', { ascending: true }).range(f, t),
     ),
     readEveryRow<{ event_id: string; confirmed_at: string | null }>('the paid orders', (f, t) =>
-      admin.from('orders').select('event_id, confirmed_at').in('status', ['confirmed', 'partially_refunded']).gt('total_cents', 0)
+      admin.from('orders').select('event_id, confirmed_at').in('status', ['confirmed', 'partially_refunded']).gt('total_cents', 0).eq('is_test', false)
         .order('event_id', { ascending: true }).range(f, t),
     ),
     readSupplyScorecard(now),
