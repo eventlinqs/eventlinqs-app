@@ -154,9 +154,9 @@ export default async function AdminAutomationPage({ searchParams }: { searchPara
                       <span className="font-semibold text-[var(--admin-ink)]">{s.title}</span>
                       <StatusChip tone="waits">Waits for you</StatusChip>
                     </div>
-                    <p className="mt-1 text-sm text-[var(--admin-soft)]">{countOf(s.items.length, 'thing')}, the oldest first on Today</p>
+                    <p className="mt-1 text-sm text-[var(--admin-soft)]">{countOf(s.items.length, 'thing')}, the oldest first in Decisions</p>
                   </div>
-                  <Link prefetch={false} href="/admin/today" className={SECONDARY}>Open today</Link>
+                  <Link prefetch={false} href="/admin/decisions" className={SECONDARY}>Open decisions</Link>
                 </li>
               ))}
               {unread.map((c) => (
