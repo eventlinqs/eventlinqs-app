@@ -75,7 +75,7 @@ export default async function AdminTodayPage({ searchParams }: { searchParams: P
           </Suspense>
         </Section>
 
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-7 xl:grid-cols-2">
           <Section title="Needs your decision" note={day.includesToday ? 'Only genuine owner decisions; the engine owns the rest.' : "Decisions are read as they stand now; a day's past queue was not kept."} href="/admin/decisions" linkLabel="All decisions">
             <Suspense fallback={<CardsShape n={1} />}>
               <Decisions queueP={queueP} />
@@ -222,5 +222,5 @@ async function HealthCard({ label, check }: { label: string; check: () => Promis
 function CardsShape({ n, bare = false }: { n: number; bare?: boolean }) {
   const cards = Array.from({ length: n }, (_, i) => <div key={i} aria-busy="true" className="h-[120px] animate-pulse rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)]" />)
   if (bare) return <>{cards}</>
-  return <div className={`grid gap-3 ${n === 4 ? 'grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1'}`}>{cards}</div>
+  return <div className={`grid grid-cols-1 gap-3 ${n === 4 ? 'min-[375px]:grid-cols-2 lg:grid-cols-4' : ''}`}>{cards}</div>
 }

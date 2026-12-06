@@ -1,9 +1,9 @@
 import type { Queue, QueueItem } from './today-math'
 
 /**
- * DECISIONS, NOT A QUEUE (Lawal, 5 December 2026, 20:53, section 8: "Distinguish engine-owned work, automatically
- * recoverable work, legitimate temporary holds, external blockers, genuine owner decisions and completed or expired
- * responsibilities. Do not transfer ordinary engine failures to the founder. Group related failures by their underlying
+ * DECISIONS, NOT A QUEUE (Lawal, 5 December 2026, 20:53, section 8: engine owned work, work that recovers by itself,
+ * legitimate holds until a stated moment, external blockers, genuine owner decisions and completed or expired
+ * responsibilities, each told apart; "Do not transfer ordinary engine failures to the founder. Group related failures by their underlying
  * cause while preserving individual record traceability ... Do not simply hide unresolved exceptions").
  *
  * Every item the queue reads (src/lib/admin/today.ts) is kept, with its own record and link; each is placed in exactly
