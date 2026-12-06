@@ -478,6 +478,11 @@ export async function runCollection(
           httpStatus = robots.status
           if (robots.status === 429) refusedWith = 429
           result.skipped += 1
+        } else if (Date.now() >= deadline) {
+          /* NOTHING ASKED PAST THE DEADLINE (lessons register row 172): robots.txt answered after it, so the list is not
+             asked. Nothing was read, so nothing is recorded: the source keeps its last read and leads the next run. */
+          result.notReached += 1
+          return
         } else {
           const res = await get(fetcher, source.pageUrl, conditionalHeaders(source))
           httpStatus = res.status
@@ -646,8 +651,16 @@ export async function runCollection(
                 leftSaid += `; the list read looks partial (${verdict.missing} of its ${verdict.of} nights missing): none held`
               }
             }
+            /* No night is begun past the deadline (lessons register row 172): a night a rule publishes first asks its ticket
+               link, up to FETCH_TIMEOUT_MS, and the run must end inside its function's time. The rest wait for this source's
+               next read, and its words say how many. */
+            let leftAtDeadline = 0
             await landing(async () => {
-            for (const p of plans) {
+            for (const [k, p] of plans.entries()) {
+              if (Date.now() >= deadline) {
+                leftAtDeadline = plans.length - k
+                break
+              }
               const plan = await stillNew(store, p)
               if (!plan) continue
               const judged = judgeCandidate({ plan, sourceVerified: source.verified, known, sourceHost: sourceHostOf(source.pageUrl), citySlug: city })
@@ -771,6 +784,7 @@ export async function runCollection(
                 : `read: ${found} event(s) found, ${landed} new: ${ruled} accepted by the partner rule, ${queued} for review`
             if (unpublished.length > 0) outcome += `; ${unpublished.length} accepted night(s) not yet published: ${unpublished[0]}`
             if (stoppedBy) outcome += `; ${stoppedBy}`
+            if (leftAtDeadline > 0) outcome += `; stopped at the run's deadline: ${leftAtDeadline} of its ${plans.length} night(s) not yet judged, left for its next read`
             outcome += leftSaid
           }
         }
@@ -837,7 +851,9 @@ export async function runCollection(
       }
     }
   }
-  result.notReached = await readByHost(due, (s) => siteOf(s.pageUrl), options.readers ?? 1, deadline, readSource)
+  /* Added, never assigned: a source whose robots.txt answered after the deadline counted itself while the reads ran. */
+  const notStarted = await readByHost(due, (s) => siteOf(s.pageUrl), options.readers ?? 1, deadline, readSource)
+  result.notReached += notStarted
   // In the run's own order, as when it read one at a time, whatever order the reads ended in.
   const order = new Map(due.map((s, i) => [s.id, i]))
   result.sources.sort((a, b) => (order.get(a.sourceId) ?? 0) - (order.get(b.sourceId) ?? 0))
