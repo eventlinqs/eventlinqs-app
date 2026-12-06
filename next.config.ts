@@ -331,6 +331,20 @@ const nextConfig: NextConfig = {
       './src/assets/fonts/*.ttf',
       './node_modules/@resvg/resvg-wasm/index_bg.wasm',
     ],
+    // Decisions and Plan and tasks read Today's queue, and Figures the founder dashboard, each reaching the rasteriser as
+    // Today did before its long sections moved to them (EL ADMIN, 6 December 2026); card-raster-traced named all three.
+    '/admin/decisions': [
+      './src/assets/fonts/*.ttf',
+      './node_modules/@resvg/resvg-wasm/index_bg.wasm',
+    ],
+    '/admin/plan': [
+      './src/assets/fonts/*.ttf',
+      './node_modules/@resvg/resvg-wasm/index_bg.wasm',
+    ],
+    '/admin/figures': [
+      './src/assets/fonts/*.ttf',
+      './node_modules/@resvg/resvg-wasm/index_bg.wasm',
+    ],
     // /admin/automation reads Today's queue for its 'Needs you today' (the PM's 05:37 of 16 November 2026, fix 2: one
     // unit on both pages), and that queue reaches the rasteriser as Today's does; card-raster-traced named it.
     '/admin/automation': [

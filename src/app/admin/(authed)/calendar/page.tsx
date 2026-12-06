@@ -9,8 +9,10 @@ import { readLessons } from '@/lib/ops/lessons'
 import { periodLabel, readPeriod, shiftDays, startOfDay, type Period } from '@/lib/admin/period'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { TimetableBoard } from '@/components/admin/timetable-board'
+import { LessonsPanel } from '@/components/admin/lessons-panel'
 import { DateControl } from '@/components/admin/ui/date-control'
 import { EmptyState, PageHeader, Section, SummaryCard } from '@/components/admin/ui/admin-kit'
+import { ADMIN_CELL, ADMIN_CELL_LABEL, ADMIN_CELL_NAME, ADMIN_ROW, ADMIN_ROW_CONTROL, ADMIN_TABLE, ADMIN_TABLE_WRAP, ADMIN_TBODY, ADMIN_THEAD } from '@/components/admin/table-card'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -58,19 +60,23 @@ async function DayView({ period, now }: { period: Period; now: Date }) {
   // A past day is read as of its own last moment; today as of now; a future day as of its first moment (its plan).
   const asOf = period.includesToday ? now : period.future ? period.start : new Date(period.end.getTime() - 1)
   const lessonsTo = period.includesToday ? now : period.end
-  const [board, learned] = await Promise.all([
+  const [board, learned, yesterday] = await Promise.all([
     readTimetable(db, asOf).catch((err: unknown) => ({ unread: `the timetable could not be read: ${err instanceof Error ? err.message : String(err)}` })),
     period.future ? Promise.resolve({ lessons: [] }) : readLessons(db, period.start, lessonsTo),
+    // Today also shows what the engine learned yesterday and what starts earlier today because of it, as Today did
+    // before its long sections moved here (EL ADMIN, 6 December 2026: nothing lost). Read beside the others.
+    period.includesToday ? readLessons(db, startOfDay(shiftDays(period.from, -1)), period.start) : Promise.resolve(null),
   ])
   const title = period.includesToday ? "Today's timetable" : period.future ? `Planned for ${periodLabel(period)}` : `Timetable for ${periodLabel(period)}`
   return (
-    <div className="mt-6">
+    <div className="mt-6 flex flex-col gap-6">
       {period.future ? (
         <p className="mb-4 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 text-sm text-[var(--admin-soft)]">
           This day has not happened yet: the board shows each phase at its planned time, and nothing has run.
         </p>
       ) : null}
       <TimetableBoard read={board} title={title} />
+      {yesterday ? <LessonsPanel learned={yesterday} timetable={board} /> : null}
       <Section title="What the engine learned that day" note={period.future ? 'Nothing yet: the day has not happened.' : 'Each lesson the engine recorded in ops_lessons on this day.'}>
         {'unread' in learned ? (
           <p className="text-sm text-amber-800">{learned.unread}</p>
@@ -132,9 +138,9 @@ async function RangeView({ period, now }: { period: Period; now: Date }) {
         <SummaryCard label="Lessons recorded" value={lessons === null ? 'Not read' : lessons.length.toLocaleString('en-AU')} sub="From ops_lessons" />
         <SummaryCard label="Days" value={days.length} sub={period.future ? 'All in the future: nothing has run' : period.includesToday ? 'Up to now; later days have not happened' : 'Every day of the period'} />
       </div>
-      <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)]">
-        <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="border-b border-[var(--admin-line)] text-xs uppercase tracking-[0.08em] text-[var(--admin-muted)]">
+      <div className={`mt-6 ${ADMIN_TABLE_WRAP}`}>
+        <table className={`${ADMIN_TABLE} lg:min-w-[560px]`}>
+          <thead className={ADMIN_THEAD}>
             <tr>
               <th scope="col" className="px-4 py-3 font-semibold">Day</th>
               <th scope="col" className="px-4 py-3 font-semibold">Runs</th>
@@ -143,21 +149,37 @@ async function RangeView({ period, now }: { period: Period; now: Date }) {
               <th scope="col" className="px-4 py-3 font-semibold">Lessons</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--admin-line)]">
+          <tbody className={ADMIN_TBODY}>
             {days.map((d) => {
               const row = perDay.get(d)!
               const later = d > period.today
               return (
-                <tr key={d} className="hover:bg-[var(--admin-tint-strong)]">
-                  <td className="px-4 py-2.5">
-                    <Link prefetch={false} href={`/admin/calendar?date=${d}`} className="font-semibold text-[var(--brand-accent-strong)] hover:underline">
+                <tr key={d} className={ADMIN_ROW}>
+                  <td className={ADMIN_CELL_NAME}>
+                    <Link prefetch={false} href={`/admin/calendar?date=${d}`} className={`${ADMIN_ROW_CONTROL} font-semibold text-[var(--brand-accent-strong)] hover:underline`}>
                       {periodLabel({ kind: 'day', from: d, to: d })}
                     </Link>
                   </td>
-                  <td className="px-4 py-2.5 text-[var(--admin-ink)]">{later ? 'Planned' : row.runs}</td>
-                  <td className={`px-4 py-2.5 ${row.failed > 0 ? 'font-semibold text-rose-800' : 'text-[var(--admin-ink)]'}`}>{later ? '' : row.failed}</td>
-                  <td className="px-4 py-2.5 text-[var(--admin-ink)]">{later ? '' : row.phases.size}</td>
-                  <td className="px-4 py-2.5 text-[var(--admin-ink)]">{later || lessons === null ? '' : row.lessons}</td>
+                  <td className={`${ADMIN_CELL} text-[var(--admin-ink)]`}>
+                    <span className={ADMIN_CELL_LABEL}>Runs</span>
+                    {later ? 'Planned' : row.runs}
+                  </td>
+                  {later ? null : (
+                    <>
+                      <td className={`${ADMIN_CELL} ${row.failed > 0 ? 'font-semibold text-rose-800' : 'text-[var(--admin-ink)]'}`}>
+                        <span className={ADMIN_CELL_LABEL}>Failed</span>
+                        {row.failed}
+                      </td>
+                      <td className={`${ADMIN_CELL} text-[var(--admin-ink)]`}>
+                        <span className={ADMIN_CELL_LABEL}>Phases run</span>
+                        {row.phases.size}
+                      </td>
+                      <td className={`${ADMIN_CELL} text-[var(--admin-ink)]`}>
+                        <span className={ADMIN_CELL_LABEL}>Lessons</span>
+                        {lessons === null ? 'Not read' : row.lessons}
+                      </td>
+                    </>
+                  )}
                 </tr>
               )
             })}

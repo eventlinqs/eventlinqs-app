@@ -82,8 +82,10 @@ export function Panel({ title, count, aside, children }: { title: string; count?
 }
 
 /**
- * ONE SUMMARY CARD THAT LINKS DOWN (Lawal's 20:53, section 5: "summary first, detail on demand"; Stripe's home is
- * estimates and alerts while "Reporting" holds the exact figures, START-16OCT/EL-ADMIN-REDESIGN/research-6dec.md).
+ * Stripe's home is analytics and alerts while reports hold the exact figures, read 6 December 2026 at
+ * https://docs.stripe.com/dashboard/basics and https://support.stripe.com/questions/dashboard-home-charts-overview,
+ * quoted in START-16OCT/EL-ADMIN-REDESIGN/research-6dec.md.
+ * ONE SUMMARY CARD THAT LINKS DOWN (Lawal's order of 5 December 2026, section 5: "summary first, detail on demand").
  * A grid of these is always even: each card fills its row's height (h-full in a stretched grid row), so a label that
  * wraps never leaves its neighbours short (the PM's 15:58 read: health cards of 98 and 114 px in one row).
  */
@@ -123,23 +125,27 @@ export function SummaryCard({
   )
 }
 
-/** A section of a page: its heading, an optional line under it and an optional link to the full page, then its body. */
+/**
+ * A section of a page: its heading, an optional line under it and an optional link to the full page, then its body.
+ * It sets no outer margin (the page's own stack spaces its sections), and its body stretches, so two sections side by
+ * side start on one line and their cards end on one line.
+ */
 export function Section({ title, note, href, linkLabel = 'View all', children }: { title: string; note?: ReactNode; href?: string; linkLabel?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="mt-6 first:mt-0">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">{title}</h2>
-          {note ? <p className="mt-0.5 text-sm text-[var(--admin-muted)]">{note}</p> : null}
+    <section aria-label={title} className="flex min-w-0 flex-col">
+      <div className="mb-3">
+        <div className="flex min-h-[40px] items-center justify-between gap-3">
+          <h2 className="min-w-0 font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">{title}</h2>
+          {href ? (
+            <a href={href} className="inline-flex min-h-[40px] shrink-0 items-center text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline">
+              {linkLabel}
+              <span aria-hidden className="ml-1">→</span>
+            </a>
+          ) : null}
         </div>
-        {href ? (
-          <a href={href} className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline">
-            {linkLabel}
-            <span aria-hidden className="ml-1">→</span>
-          </a>
-        ) : null}
+        {note ? <p className="text-sm text-[var(--admin-muted)]">{note}</p> : null}
       </div>
-      {children}
+      <div className="flex flex-1 flex-col *:flex-1">{children}</div>
     </section>
   )
 }
