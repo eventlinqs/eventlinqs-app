@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { runCollection } from '@/lib/listings/collect-run'
+import { COLLECT_READERS, runCollection } from '@/lib/listings/collect-run'
 import { collectionStore } from '@/lib/listings/collect-store'
 import { huntDay, type HuntCityLog } from '@/lib/listings/headline-hunt-day'
 import { HUNT_PAGE_CAP, huntOrder } from '@/lib/listings/headline-hunt'
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     // Only the hunt's sources, each due now, the one read longest ago first (huntOrder): the hunt reads them at its two
     // times whatever their own pace, and a source one run's time ran out before is read first by the next.
     const hunt = { ...store, sources: async () => huntOrder(await store.sources()) }
-    const result = await runCollection(hunt, fetch, new Date(started), started + RUN_BUDGET_MS, { pageCap: HUNT_PAGE_CAP })
+    const result = await runCollection(hunt, fetch, new Date(started), started + RUN_BUDGET_MS, { pageCap: HUNT_PAGE_CAP, readers: COLLECT_READERS })
     const byCity: HuntCityLog[] = await huntDay(db, result, new Date(started))
     for (const c of byCity) {
       console.log(

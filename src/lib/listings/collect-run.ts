@@ -24,6 +24,100 @@ import { CAPTURE_RULE_PER_RUN, captureDecision, underCaptureRule } from './captu
 
 /** One page a second on a site a page rule reads (the CONTROLLER's 15:54 of 1 November 2026). */
 export const PAGE_PAUSE_MS = 1000
+
+/**
+ * HOW MANY SOURCES A COLLECTION RUN READS AT ONCE (Lawal's decision D of 6 December 2026, 04:26: "Optimise the existing
+ * collection architecture within the approved operating constraints. Preserve source permissions, rate limits,
+ * reliability and data quality. Do not introduce additional costs"). A run read its due sources one after another, so its
+ * 240 second budget read about five of production's 23 and the rest waited for later runs (lessons register row 134).
+ * Now it reads up to COLLECT_READERS at once, each from a different site: one site still gets one request at a time, its
+ * robots.txt first and its pages a second apart (PAGE_PAUSE_MS), exactly as before; what changes is only that other
+ * sites are read while one site's pause runs. The run keeps its schedule and its budget, so the function's time and the
+ * bill are as before; the nights each source finds land one source at a time (oneAtATime), so a night two sources list is
+ * judged as it always was. Callers that pass nothing keep one reader.
+ */
+export const COLLECT_READERS = 4
+
+/** The site a source is read from: its page's host, so two sources on one site are never read together. Pure. */
+export function siteOf(pageUrl: string): string {
+  try {
+    return new URL(pageUrl).hostname.replace(/^www\./, '').toLowerCase()
+  } catch {
+    return pageUrl
+  }
+}
+
+/** A gate that lets one call run at a time, in the order they came; a call that throws never blocks the next. */
+export function oneAtATime(): <T>(fn: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve()
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = tail.then(fn, fn)
+    tail = next.catch(() => undefined)
+    return next
+  }
+}
+
+/**
+ * ONE REQUEST AT A TIME TO EACH SITE, WHOEVER ASKS (decision D: "Preserve source permissions, rate limits"). Two readers
+ * never read one site together (readByHost), but a night's ticket link can sit on another source's site (production, read
+ * 6 December 2026: 8 of the 23 active sources' own sites are also sites the found nights' booking links point to), and
+ * its check runs while that site may be being read. So when a run reads more than one source at once, every request goes
+ * through this: a site's next request waits until its last one has ended, body read, and spacingMs more have passed;
+ * another site never waits; a request that fails frees its site all the same.
+ */
+export function politeByHost(fetcher: Fetcher, spacingMs: number): Fetcher {
+  const lastEnded = new Map<string, Promise<number>>()
+  return async (url, init) => {
+    const site = siteOf(url)
+    const before = lastEnded.get(site) ?? Promise.resolve(Number.NEGATIVE_INFINITY)
+    let ended: (at: number) => void = () => undefined
+    lastEnded.set(site, new Promise<number>((resolve) => {
+      ended = resolve
+    }))
+    try {
+      const wait = (await before) + spacingMs - Date.now()
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+      const res = await fetcher(url, init)
+      const body = res.status >= 200 && res.status < 300 ? await res.text() : ''
+      return { status: res.status, headers: res.headers, text: async () => body }
+    } finally {
+      ended(Date.now())
+    }
+  }
+}
+
+/**
+ * Reads the sources in their order (oldest read first, ./collect.ts readOrder), up to `readers` at once and never two of
+ * one site together: the next started is the first still waiting whose site is not being read. None is started after the
+ * deadline. A read that throws stops new starts, the others finish, and the first error is thrown, as the run did when it
+ * read one at a time. Returns how many were never started.
+ */
+export async function readByHost<S>(due: readonly S[], siteOfSource: (s: S) => string, readers: number, deadline: number, read: (s: S) => Promise<void>): Promise<number> {
+  const waiting = [...due]
+  const running = new Map<Promise<void>, string>()
+  let failure: { error: unknown } | null = null
+  const width = Math.max(1, Math.floor(readers))
+  while (waiting.length > 0 && failure === null && Date.now() < deadline) {
+    const busy = new Set(running.values())
+    const k = running.size < width ? waiting.findIndex((s) => !busy.has(siteOfSource(s))) : -1
+    if (k >= 0) {
+      const [s] = waiting.splice(k, 1)
+      const p: Promise<void> = read(s)
+        .catch((error: unknown) => {
+          failure ??= { error }
+        })
+        .finally(() => {
+          running.delete(p)
+        })
+      running.set(p, siteOfSource(s))
+      continue
+    }
+    await Promise.race(running.keys())
+  }
+  await Promise.all(running.keys())
+  if (failure !== null) throw (failure as { error: unknown }).error
+  return waiting.length
+}
 /** At most this many event pages of one source in one run; the next run reads the rest. */
 export const PAGE_READ_CAP = 200
 
@@ -316,12 +410,15 @@ export function deadSource(runs: readonly { ranAt: string; succeeded: boolean }[
 
 export async function runCollection(
   store: CollectionStore,
-  fetcher: Fetcher,
+  given: Fetcher,
   now: Date,
   deadline = Infinity,
-  options: { pauseMs?: number; pageCap?: number } = {},
+  options: { pauseMs?: number; pageCap?: number; readers?: number } = {},
 ): Promise<CollectionResult> {
   const pauseMs = options.pauseMs ?? PAGE_PAUSE_MS
+  /* More than one reader: every request through the per site gate (politeByHost), a page's pause apart. One reader:
+     exactly as before. */
+  const fetcher = (options.readers ?? 1) > 1 ? politeByHost(given, pauseMs) : given
   /* The big event hunt reads fewer pages per site (HUNT_PAGE_CAP) so every site on its list fits its runs; the daily
      collection run still reads each up to PAGE_READ_CAP. */
   const pageCap = options.pageCap ?? PAGE_READ_CAP
@@ -349,11 +446,10 @@ export async function runCollection(
     console.error('[collection] passed nights could not be taken out of the queue:', err)
   }
 
-  for (const [i, source] of due.entries()) {
-    if (Date.now() >= deadline) {
-      result.notReached = due.length - i
-      break
-    }
+  /* Up to options.readers sources at once, never two of one site together (readByHost, COLLECT_READERS); the nights each
+     finds land one source at a time (landing). */
+  const landing = oneAtATime()
+  const readSource = async (source: (typeof due)[number]): Promise<void> => {
     let outcome: string
     let httpStatus: number | null = null
     let found = 0
@@ -550,6 +646,7 @@ export async function runCollection(
                 leftSaid += `; the list read looks partial (${verdict.missing} of its ${verdict.of} nights missing): none held`
               }
             }
+            await landing(async () => {
             for (const p of plans) {
               const plan = await stillNew(store, p)
               if (!plan) continue
@@ -667,6 +764,7 @@ export async function runCollection(
               if (byRule) ruled += 1
               else queued += 1
             }
+            })
             outcome =
               ruled === 0
                 ? `read: ${found} event(s) found, ${landed} new for review`
@@ -739,6 +837,10 @@ export async function runCollection(
       }
     }
   }
+  result.notReached = await readByHost(due, (s) => siteOf(s.pageUrl), options.readers ?? 1, deadline, readSource)
+  // In the run's own order, as when it read one at a time, whatever order the reads ended in.
+  const order = new Map(due.map((s, i) => [s.id, i]))
+  result.sources.sort((a, b) => (order.get(a.sourceId) ?? 0) - (order.get(b.sourceId) ?? 0))
   /* A FACILITY NOTICE IS NOT AN EVENT (the PM's 15:38 item 1 of 16 November 2026; ./not-an-event.ts): for every source,
      a waiting night whose title is a notice (opening hours, a safety induction, a closure, maintenance, booking of
      equipment) is refused with the reason, after this run's nights land: never published, never a person's task. A
