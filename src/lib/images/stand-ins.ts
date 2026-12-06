@@ -10,6 +10,8 @@
  * the caller says it in the log and shows less, never a guess.
  */
 
+import { australianSpelling } from '@/lib/copy/australian-spelling'
+
 export type StandIn = { readonly imageUrl: string; readonly alt: string }
 
 export type ImageLockRpc = (
@@ -26,7 +28,10 @@ export async function standInsFor(eventIds: readonly string[], rpc: ImageLockRpc
     const { data, error } = await rpc('event_stand_ins_for', { p_events: ids.slice(i, i + BATCH) })
     if (error) throw new Error(`the stand ins could not be read: ${error.message}`)
     for (const r of (data ?? []) as { event_id: string; image_url: string; alt: string }[]) {
-      if (r.event_id && r.image_url) out.set(r.event_id, { imageUrl: r.image_url, alt: r.alt })
+      // The alt words in Australian English at the one door every page reads them through (the PM's 15:46 (8) of 6 December
+      // 2026: 88 stand ins carried "Empty theater stage"). Reversal condition: a page serving a stand in's alt words with a
+      // listed US form, or any change to the words beyond that form.
+      if (r.event_id && r.image_url) out.set(r.event_id, { imageUrl: r.image_url, alt: australianSpelling(r.alt) })
     }
   }
   return out
