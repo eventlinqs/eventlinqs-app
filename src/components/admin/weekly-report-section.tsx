@@ -4,7 +4,7 @@ import { proofWords, type WeeklyReport } from '@/lib/growth/weekly-report-math'
 /**
  * THE WEEKLY REPORT ON /admin/growth (order 4, Release 3, item 10; INTERNAL ONLY, admin only, never shown to anyone
  * else). What moved organisers along Lawal's line last week and what proved each move (the acceptance test: which
- * activities produce activated organisers), how far the line converts to date, the tasks past due and every failed job.
+ * activities produce activated organisers), how far the line converts to date, the tasks past due and every failed task (a Command Centre task, never an engine run).
  * The ticketing stages and sales are the six numbers above it (src/lib/growth/six-numbers.ts), proved by transactions.
  * A failed read says which read failed, never a zero. Search Console waits on Lawal's step and says so.
  */
@@ -76,7 +76,7 @@ export function WeeklyReportSection({ report }: { report: { ok: true; value: Wee
         </ul>
       )}
 
-      <h3 className={SUB}>Failed jobs</h3>
+      <h3 className={SUB}>Failed tasks</h3>
       {r.failedJobs.length === 0 ? (
         <p data-failed="none" className={QUIET}>None.</p>
       ) : (

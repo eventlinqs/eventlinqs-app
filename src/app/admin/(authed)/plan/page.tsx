@@ -81,7 +81,7 @@ export default async function AdminPlanPage() {
           <>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <SummaryCard label="Overdue" value={count.format(centre.overdue)} sub={centre.overdue === 0 ? 'None overdue' : `${countOf(centre.overdue, 'task')} past ${centre.overdue === 1 ? 'its' : 'their'} day`} tone={centre.overdue > 0 ? 'waits' : 'ok'} />
-              <SummaryCard label="Failed" value={count.format(centre.failed)} sub="Tasks whose job recorded a failure" tone={centre.failed > 0 ? 'fault' : 'ok'} />
+              <SummaryCard label="Failed tasks" value={count.format(centre.failed)} sub="Tasks whose job recorded a failure" tone={centre.failed > 0 ? 'fault' : 'ok'} />
               <SummaryCard label="Done in the last day" value={count.format(centre.doneLastDay)} sub="Tasks closed in the last 24 hours" />
             </div>
             {centre.open.length === 0 ? (
