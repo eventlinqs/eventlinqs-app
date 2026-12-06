@@ -77,7 +77,7 @@ async function DayView({ period, now }: { period: Period; now: Date }) {
       ) : null}
       <TimetableBoard read={board} title={title} />
       {yesterday ? <LessonsPanel learned={yesterday} timetable={board} /> : null}
-      <Section title="What the engine learned that day" note={period.future ? 'Nothing yet: the day has not happened.' : 'Each lesson the engine recorded in ops_lessons on this day.'}>
+      <Section title="What the engine learned that day" note={period.future ? 'Nothing yet: the day has not happened.' : 'Each lesson the engine recorded on this day.'}>
         {'unread' in learned ? (
           <p className="text-sm text-amber-800">{learned.unread}</p>
         ) : learned.lessons.length === 0 ? (
@@ -135,7 +135,7 @@ async function RangeView({ period, now }: { period: Period; now: Date }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <SummaryCard label="Runs" value={runs.length.toLocaleString('en-AU')} sub={capped ? `The first ${RANGE_CAP.toLocaleString('en-AU')} only; choose a shorter range for all` : 'Every phase run recorded in the period'} />
         <SummaryCard label="Failed runs" value={failed.toLocaleString('en-AU')} tone={failed > 0 ? 'fault' : 'ok'} sub="Runs that recorded a failure" />
-        <SummaryCard label="Lessons recorded" value={lessons === null ? 'Not read' : lessons.length.toLocaleString('en-AU')} sub="From ops_lessons" />
+        <SummaryCard label="Lessons recorded" value={lessons === null ? 'Not read' : lessons.length.toLocaleString('en-AU')} sub="Recorded by the engine in the period" />
         <SummaryCard label="Days" value={days.length} sub={period.future ? 'All in the future: nothing has run' : period.includesToday ? 'Up to now; later days have not happened' : 'Every day of the period'} />
       </div>
       <div className={`mt-6 ${ADMIN_TABLE_WRAP}`}>

@@ -168,7 +168,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
         <AdminStatTile
           label="Capturing"
           value={capturing ? 'On' : 'Off'}
-          hint="Feature flags, audience_capture"
+          hint="The marketing question at checkout; switched in Feature flags"
           status={capturing ? 'ok' : 'warn'}
         />
         {/*
