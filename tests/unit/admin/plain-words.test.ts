@@ -22,7 +22,7 @@ describe("the owner's screens speak plainly", () => {
     expect(page).not.toContain('sub="From ops_lessons"')
   })
 
-  it("no admin screen's hint, sub or note names a database field, a flag key, a ticket or a click (the class, every file)", () => {
+  it("no admin screen's hint, sub, note or label names a database field, a flag key, a ticket, a click, a failed table query or BookedProof misspelt (the class, every file)", () => {
     const files: string[] = []
     const walk = (dir: string) => {
       for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
@@ -36,12 +36,40 @@ describe("the owner's screens speak plainly", () => {
     const found: string[] = []
     for (const f of files) {
       const src = read(f)
-      for (const m of src.matchAll(/\b(hint|sub|note)=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\})/g)) {
+      for (const m of src.matchAll(/\b(hint|sub|note|label)=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\})/g)) {
         const text = (m[2] ?? m[3] ?? m[4] ?? '').replace(/\$\{[^}]*\}/g, '')
-        if (/\b[a-z]+_[a-z_]+\b|click to manage|view in A\d/.test(text)) found.push(`${f}: ${m[0]}`)
+        const code = m[1] !== 'label' && /\b[a-z]+_[a-z_]+\b/.test(text)
+        // The PM's 20:20: "every card text must be plain English an owner reads"; BookedProof is the name (law 56).
+        if (code || /click to manage|view in A\d|query failed|Bookedproof/.test(text)) found.push(`${f}: ${m[0]}`)
       }
     }
     expect(found).toEqual([])
     expect(files.length).toBeGreaterThan(40)
+  })
+
+  it('no admin screen prints a spaced hyphen as a dash (law 6), in its text or its hints', () => {
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
+        const p = `${dir}/${e.name}`
+        if (e.isDirectory()) walk(p)
+        else if (p.endsWith('.tsx')) files.push(p)
+      }
+    }
+    walk('src/app/admin/(authed)')
+    walk('src/components/admin')
+    const found: string[] = []
+    for (const f of files) {
+      // Comments are not printed: block comments (JSX ones included) and line comments go first.
+      const src = read(f).replace(/\{?\/\*[\s\S]*?\*\/\}?/g, '').replace(/^\s*\/\/.*$/gm, '')
+      // A segment between > and < is printed text unless it is code (a comparison's > before a call, an index, a ternary).
+      for (const m of src.matchAll(/>([^<>{}]*)</g)) {
+        const text = m[1]
+        if (/[?;=[\]]|\w\(/.test(text)) continue
+        if (/\S - \S|^ - \S/.test(text)) found.push(`${f}: ${text.trim()}`)
+      }
+      for (const m of src.matchAll(/\b(hint|sub|note|label|title|placeholder)="([^"]*)"/g)) if (/ - /.test(m[2])) found.push(`${f}: ${m[0]}`)
+    }
+    expect(found).toEqual([])
   })
 })

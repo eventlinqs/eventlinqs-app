@@ -3,6 +3,8 @@ import { requireAdminSession } from '@/lib/admin/auth'
 import { assertCan } from '@/lib/admin/rbac'
 import { recordAuditEvent, queryAuditLog } from '@/lib/admin/audit'
 import { AuditDetailButton } from './audit-detail'
+import { formatBusinessTime, listParams, listQuery, periodLabel, readListPeriod, readPeriod } from '@/lib/admin/period'
+import { DateControl } from '@/components/admin/ui/date-control'
 import {
   ADMIN_CELL,
   ADMIN_CELL_ACTIONS,
@@ -27,6 +29,8 @@ export const revalidate = 0
 
 interface PageProps {
   searchParams: Promise<{
+    period?: string
+    date?: string
     from?: string
     to?: string
     actor?: string
@@ -93,9 +97,14 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
   assertCan(session, 'admin.audit.read')
   const params = await searchParams
 
+  // All dates until a period is chosen, bounded at Melbourne's midnights (section 11 (d); src/lib/admin/period.ts). The
+  // From and To fields this replaced were read as UTC midnight, 11:00 in Melbourne.
+  const now = new Date()
+  const period = readListPeriod(params, now)
+  const start = period ?? readPeriod({}, now)
   const filters = {
-    fromIso: params.from ? new Date(params.from).toISOString() : undefined,
-    toIso: params.to ? new Date(params.to).toISOString() : undefined,
+    fromIso: period?.start.toISOString(),
+    beforeIso: period?.end.toISOString(),
     actorEmail: params.actor || undefined,
     actions: params.action ? [params.action] : undefined,
     targetTypes: params.target ? [params.target] : undefined,
@@ -107,7 +116,7 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
   await recordAuditEvent({
     action: 'admin.audit.viewed',
     session,
-    metadata: { filters: { ...filters, fromIso: filters.fromIso, toIso: filters.toIso } },
+    metadata: { filters },
   })
 
   return (
@@ -116,18 +125,28 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
         <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Compliance</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Audit log</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
-          Append-only record of every admin action. Filter by actor, action, target, and time. Each
-          row exposes its full metadata payload.
+          Append-only record of every admin action, newest first. Choose a period, then filter by actor, action and
+          target; every time is Melbourne&apos;s. Each row opens its full metadata.
         </p>
       </header>
 
-      <form method="GET" className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 md:grid-cols-5">
-        <FilterField label="From" name="from" type="date" defaultValue={params.from} />
-        <FilterField label="To" name="to" type="date" defaultValue={params.to} />
+      <div className="mb-4">
+        <DateControl
+          path="/admin/audit"
+          period={{ kind: start.kind, from: start.from, to: start.to, today: start.today }}
+          allDates={period ? 'offered' : 'selected'}
+          keep={{ actor: params.actor ?? '', action: params.action ?? '', target: params.target ?? '' }}
+        />
+      </div>
+
+      <form method="GET" className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 md:grid-cols-3">
+        {Object.entries(listParams(period)).map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
         <FilterField label="Actor email" name="actor" placeholder="founder@..." defaultValue={params.actor} />
         <SelectField label="Action" name="action" options={KNOWN_ACTIONS} defaultValue={params.action} />
         <SelectField label="Target type" name="target" options={KNOWN_TARGET_TYPES} defaultValue={params.target} />
-        <div className="md:col-span-5 flex items-center justify-end gap-2">
+        <div className="md:col-span-3 flex items-center justify-end gap-2">
           <Link prefetch={false}
             href="/admin/audit"
             className="rounded-md border border-[var(--admin-line)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
@@ -184,14 +203,14 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
             {result.rows.length === 0 ? (
               <tr className={ADMIN_EMPTY_ROW}>
                 <td colSpan={7} className={ADMIN_EMPTY_CELL}>
-                  No matching events.
+                  {period ? `No matching entries in ${periodLabel(period)}.` : 'No matching entries.'}
                 </td>
               </tr>
             ) : (
               result.rows.map(row => (
                 <tr key={row.id} className={ADMIN_ROW}>
                   <td className={`${ADMIN_CELL_NAME} whitespace-nowrap text-[var(--admin-ink)]`}>
-                    {new Date(row.created_at).toISOString().replace('T', ' ').slice(0, 19)}
+                    {formatBusinessTime(row.created_at)}
                   </td>
                   <td className={`${ADMIN_CELL} text-[var(--admin-ink)]`}>
                     <span className={ADMIN_CELL_LABEL}>Actor</span>
@@ -226,7 +245,7 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
       <div className="mt-4 flex items-center justify-end">
         {result.nextCursor ? (
           <Link prefetch={false}
-            href={buildNextHref(params, result.nextCursor)}
+            href={`/admin/audit${listQuery(period, { actor: params.actor ?? '', action: params.action ?? '', target: params.target ?? '', cursor: String(result.nextCursor) })}`}
             className="rounded-md border border-[var(--admin-line)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
           >
             Older entries
@@ -278,13 +297,3 @@ function SelectField(props: { label: string; name: string; options: string[]; de
   )
 }
 
-function buildNextHref(params: { from?: string; to?: string; actor?: string; action?: string; target?: string }, cursor: number): string {
-  const sp = new URLSearchParams()
-  if (params.from) sp.set('from', params.from)
-  if (params.to) sp.set('to', params.to)
-  if (params.actor) sp.set('actor', params.actor)
-  if (params.action) sp.set('action', params.action)
-  if (params.target) sp.set('target', params.target)
-  sp.set('cursor', String(cursor))
-  return `/admin/audit?${sp.toString()}`
-}

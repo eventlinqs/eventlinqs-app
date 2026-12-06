@@ -55,9 +55,9 @@ export function readsSentence(totals: ReadTotals, when: string): string {
     const n = totals[s]
     return `${n.toLocaleString('en-AU')} ${n === 1 ? SCOPE_NOUNS[s].one : SCOPE_NOUNS[s].many}`
   })
-  if (parts.length === 0) return `Bookedproof read nothing ${when}.`
+  if (parts.length === 0) return `BookedProof's connection read no EventLinqs records ${when}.`
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
-  return `Bookedproof read ${list} ${when}.`
+  return `BookedProof's connection read ${list} ${when}.`
 }
 
 export type LoggedRead = { created_at: string; metadata: unknown }

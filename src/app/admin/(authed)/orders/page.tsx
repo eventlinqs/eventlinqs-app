@@ -4,6 +4,8 @@ import { requireAdminSession } from '@/lib/admin/auth'
 import { can } from '@/lib/admin/rbac'
 import { recordAuditEvent } from '@/lib/admin/audit'
 import { listOrdersForAdmin } from '@/lib/admin/orders'
+import { listParams, listQuery, periodLabel, readListPeriod, readPeriod } from '@/lib/admin/period'
+import { DateControl } from '@/components/admin/ui/date-control'
 import {
   ADMIN_CELL,
   ADMIN_CELL_LABEL,
@@ -26,7 +28,7 @@ export const metadata = {
   robots: { index: false, follow: false },
 }
 
-type SearchParams = Promise<{ q?: string; page?: string }>
+type SearchParams = Promise<{ q?: string; page?: string; period?: string; date?: string; from?: string; to?: string }>
 
 function money(cents: number, currency: string): string {
   return new Intl.NumberFormat('en-AU', { style: 'currency', currency }).format(cents / 100)
@@ -39,14 +41,18 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const sp = await searchParams
   const search = sp.q?.trim() || undefined
   const page = sp.page ? Math.max(Number(sp.page) || 1, 1) : 1
+  // All dates until the address names a period (section 11 (d); src/lib/admin/period.ts, readListPeriod).
+  const now = new Date()
+  const period = readListPeriod(sp, now)
+  const start = period ?? readPeriod({}, now)
 
   await recordAuditEvent({
     action: 'admin.orders.view',
     session,
-    metadata: { search: search ?? null, page },
+    metadata: { search: search ?? null, page, period: period ? listParams(period) : null },
   })
 
-  const { rows, hasMore } = await listOrdersForAdmin({ search, page })
+  const { rows, hasMore } = await listOrdersForAdmin({ search, page, range: period ? { start: period.start, end: period.end } : undefined })
 
   return (
     <div>
@@ -61,11 +67,18 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           <Link prefetch={false} href="/admin/orders/unfulfilled" className="text-[var(--brand-accent-strong)] hover:underline">
             Money taken, no ticket
           </Link>
-          <span className="text-[var(--admin-muted)]"> - buyers charged who hold no ticket, checked against Stripe.</span>
+          <span className="text-[var(--admin-muted)]">: buyers charged who hold no ticket, checked against Stripe.</span>
         </p>
       </header>
 
+      <div className="mb-4">
+        <DateControl path="/admin/orders" period={{ kind: start.kind, from: start.from, to: start.to, today: start.today }} allDates={period ? 'offered' : 'selected'} keep={{ q: search ?? '' }} />
+      </div>
+
       <form method="GET" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
+        {Object.entries(listParams(period)).map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
         <label className="block flex-1 min-w-[240px]">
           <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
@@ -107,7 +120,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             {rows.length === 0 ? (
               <tr className={ADMIN_EMPTY_ROW}>
                 <td colSpan={5} className={ADMIN_EMPTY_CELL}>
-                  No orders match this search.
+                  {search ? `No orders match this search${period ? ` in ${periodLabel(period)}` : ''}.` : period ? `No orders in ${periodLabel(period)}.` : 'No orders yet.'}
                 </td>
               </tr>
             ) : (
@@ -149,7 +162,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         <div className="flex gap-2">
           {page > 1 ? (
             <Link prefetch={false}
-              href={`/admin/orders?${new URLSearchParams({ ...(search ? { q: search } : {}), page: String(page - 1) }).toString()}`}
+              href={`/admin/orders${listQuery(period, { q: search ?? '', page: String(page - 1) })}`}
               className="rounded-md border border-[var(--admin-line)] px-3 py-2 hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
             >
               Previous
@@ -157,7 +170,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           ) : null}
           {hasMore ? (
             <Link prefetch={false}
-              href={`/admin/orders?${new URLSearchParams({ ...(search ? { q: search } : {}), page: String(page + 1) }).toString()}`}
+              href={`/admin/orders${listQuery(period, { q: search ?? '', page: String(page + 1) })}`}
               className="rounded-md border border-[var(--admin-line)] px-3 py-2 hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
             >
               Next

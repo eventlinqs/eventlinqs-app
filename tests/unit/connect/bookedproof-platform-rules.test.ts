@@ -111,12 +111,12 @@ describe('the owner\'s one sentence', () => {
       { metadata: { scope: 'profiles', rows: 99 } },
       { metadata: null },
     ])
-    expect(readsSentence(totals, 'today')).toBe('Bookedproof read 214 orders, 61 consented buyers and 1 organiser today.')
+    expect(readsSentence(totals, 'today')).toBe("BookedProof's connection read 214 orders, 61 consented buyers and 1 organiser today.")
   })
-  test('a day with no read says so', () => {
-    expect(readsSentence(emptyTotals(), 'today')).toBe('Bookedproof read nothing today.')
+  test('a day with no read says so, in plain words (the PM, 6 December 20:20: "Bookedproof read nothing today")', () => {
+    expect(readsSentence(emptyTotals(), 'today')).toBe("BookedProof's connection read no EventLinqs records today.")
   })
   test('two kinds join with and', () => {
-    expect(readsSentence({ ...emptyTotals(), ledger: 214, buyers: 61 }, 'today')).toBe('Bookedproof read 214 orders and 61 consented buyers today.')
+    expect(readsSentence({ ...emptyTotals(), ledger: 214, buyers: 61 }, 'today')).toBe("BookedProof's connection read 214 orders and 61 consented buyers today.")
   })
 })

@@ -80,16 +80,16 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
 
-      <section aria-label="Bookedproof" className="mt-10">
+      <section aria-label="BookedProof" className="mt-10">
         <h2 className="mb-4 font-display text-sm uppercase tracking-widest text-[var(--admin-muted)]">
-          Bookedproof
+          BookedProof
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Suspense fallback={<TileSkeleton label="Bookedproof read today" />}>
-            <BookedproofReadsTile label="Bookedproof read today" sinceMsAgo={dayMs()} when="today" />
+          <Suspense fallback={<TileSkeleton label="Records BookedProof read today" />}>
+            <BookedproofReadsTile label="Records BookedProof read today" sinceMsAgo={dayMs()} when="today" />
           </Suspense>
-          <Suspense fallback={<TileSkeleton label="Bookedproof read this week" />}>
-            <BookedproofReadsTile label="Bookedproof read this week" sinceMsAgo={7 * dayMs()} when="this week" />
+          <Suspense fallback={<TileSkeleton label="Records BookedProof read this week" />}>
+            <BookedproofReadsTile label="Records BookedProof read this week" sinceMsAgo={7 * dayMs()} when="this week" />
           </Suspense>
         </div>
       </section>
@@ -145,7 +145,7 @@ async function RefundsTile() {
     count = null
   }
   if (count == null) {
-    return <TileLink href="/admin/refunds"><AdminStatTile label="Pending refunds" value="-" hint="refunds table query failed" status="warn" /></TileLink>
+    return <TileLink href="/admin/refunds"><AdminStatTile label="Pending refunds" value="-" hint="the refunds could not be read just now" status="warn" /></TileLink>
   }
   return (
     <TileLink href="/admin/refunds">
@@ -227,7 +227,7 @@ async function GmvTile({ label, sinceMsAgo }: { label: string; sinceMsAgo: numbe
     return <TileLink href="/admin/orders"><AdminStatTile label={label} value={formatted} hint="AUD, net of completed refunds; test orders left out" /></TileLink>
   } catch (error) {
     captureException(error, { where: 'app/admin/(authed)/page:202' })
-    return <TileLink href="/admin/orders"><AdminStatTile label={label} value="-" hint="orders table query failed" status="warn" /></TileLink>
+    return <TileLink href="/admin/orders"><AdminStatTile label={label} value="-" hint="the orders could not be read just now" status="warn" /></TileLink>
   }
 }
 
@@ -270,7 +270,7 @@ async function NewOrganisersTile() {
     return <TileLink href="/admin/organisers?created=today"><AdminStatTile label="New organisers today" value={count ?? 0} hint="Melbourne day, test accounts left out" /></TileLink>
   } catch (error) {
     captureException(error, { where: 'app/admin/(authed)/page:219' })
-    return <TileLink href="/admin/organisers?created=today"><AdminStatTile label="New organisers today" value="-" hint="organisations table query failed" status="warn" /></TileLink>
+    return <TileLink href="/admin/organisers?created=today"><AdminStatTile label="New organisers today" value="-" hint="the organisations could not be read just now" status="warn" /></TileLink>
   }
 }
 
@@ -286,6 +286,6 @@ async function KycQueueTile() {
     return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value={count ?? 0} hint="organisations on hold or restricted" status={count && count > 0 ? 'warn' : 'ok'} /></TileLink>
   } catch (error) {
     captureException(error, { where: 'app/admin/(authed)/page:234' })
-    return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value="-" hint="organisations table query failed" status="warn" /></TileLink>
+    return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value="-" hint="the organisations could not be read just now" status="warn" /></TileLink>
   }
 }
