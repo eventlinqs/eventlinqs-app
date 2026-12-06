@@ -1,8 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { renderCampaignSlide } from '@/lib/broadcast/campaign-slides'
-import { makeDailyStories, makeWeeklyCarousels, type CarouselDeps, type CarouselMade } from './carousel-make'
-import { preflightIntake, readCampaignCities, readCampaignNights, receiveIntake, slideImagesNow, type UsableImage } from './store'
+import { MAKER_SET_ASIDE, makeDailyStories, makeWeeklyCarousels, type CarouselDeps, type CarouselMade } from './carousel-make'
+import { makerRedrawOf, preflightIntake, readCampaignCities, readCampaignNights, receiveIntake, rejectPiece, slideImagesNow, type UsableImage } from './store'
+import { founderAccount } from '@/lib/outreach/twenty-drafts'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { moveStudioPieces, preflightStudioPieces } from './studio-move'
 import { pngToJpeg } from './studio-jpeg'
@@ -33,6 +34,15 @@ export function carouselDepsFor(db: Db, opts: { readonly now: Date; readonly sit
     intake: async (record) => {
       const r = await receiveIntake(db, record, { now: opts.now, siteOrigin: opts.siteOrigin })
       return r.state === 'refused' ? { state: 'refused', reason: r.reason } : { state: r.state, pieceId: r.pieceId, faults: r.faults }
+    },
+    // The maker draws again its own piece the code in force would draw again (car 24): the old one set aside first, in the
+    // standing policy's name, as setAsideUnpostable sets aside what nothing can approve.
+    redrawOf: (pieceId) => makerRedrawOf(db, pieceId, MAKER_SET_ASIDE),
+    setAside: async (pieceId, reason) => {
+      const founder = await founderAccount(db as Parameters<typeof founderAccount>[0])
+      if (!founder.id) return `no founder account to set it aside in the standing policy's name (${founder.why})`
+      const r = await rejectPiece(db, { pieceId, reason, by: founder.id, now: opts.now })
+      return r.state === 'done' ? null : r.reason
     },
   }
 }

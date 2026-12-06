@@ -1,7 +1,7 @@
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { claimPublishLease, deploymentOf, HOURLY_FLAG, isHourRun, recordPublishRun, releasePublishLease } from '@/lib/social/publish-run'
 import { socialPhaseAt } from '@/lib/ops/timetable'
-import { approvalsNeeded, approvalsNeededWords, planCheckWords } from '@/lib/ops/plan-check'
+import { approvalsNeeded, approvalsNeededWords, heldByTheEngine, heldByTheEngineWords, planCheckWords } from '@/lib/ops/plan-check'
 import { publishedCheck, readRemindersDue, readTodaySchedule } from '@/lib/social/published-check'
 
 /** The hour of the daily published check (M6, item 6): 21:00 in Melbourne. */
@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { recordAnonAuditEvent } from '@/lib/admin/audit'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, expireHeldPastSlot, offerSafePath, runAskedDryRuns } from '@/lib/social/store'
+import { approveApprovedSet, approveUnderStandingPolicy, drawApprovedSet, readCampaign, standingPolicyDryRun, heldPostsNeedingInvestigation, planCampaignWeek, setAsideUnpostable, postNightNow, publishDuePieces, readBackPendingPosts, recordMissingPostings, redrawOlderLook, scheduleApprovedPieces, expireLapsedSchedules, expireHeldPastSlot, offerSafePath, runAskedDryRuns, piecesNeedingAPerson } from '@/lib/social/store'
 import { founderAccount } from '@/lib/outreach/twenty-drafts'
 import { socialAnalyticsFromEnv, socialPostReaderFromEnv, socialPublishedSearchFromEnv, socialPublisherFromEnv } from '@/lib/social/meta-wiring'
 import { reconcileHeld } from '@/lib/social/reconcile'
@@ -491,7 +491,8 @@ export async function GET(request: NextRequest) {
               .then((r) => `; emailed hello@ (${r.id})`)
               .catch((err: unknown) => `; the list to hello@ was not sent: ${err instanceof Error ? err.message : String(err)}`)
           }
-          plan = { words: `${plan.words}; ${approvalsNeededWords(needs)}${mailed}`, failed: plan.failed }
+          // The engine's own holds are written on the row with their reasons, never mailed (the PM's 06:40 of 6 December 2026).
+          plan = { words: `${plan.words}; ${approvalsNeededWords(needs)}${heldByTheEngineWords(heldByTheEngine(dry))}${mailed}`, failed: plan.failed }
         } catch (fault) {
           plan = { words: `plan: the check could not run: ${fault instanceof Error ? fault.message : String(fault)}`, failed: true }
         }
@@ -514,7 +515,8 @@ export async function GET(request: NextRequest) {
     if (hourRun) {
       try {
         const week = await readCampaign(db, now)
-        const due = await readRemindersDue(db, (week?.pieces ?? []).filter((p) => p.state === 'drafted').map((p) => p.id), now)
+        // Only a piece whose reason only a person can settle (plan-check.ts needsAPerson; car 24): the rest are the engine's.
+        const due = await readRemindersDue(db, await piecesNeedingAPerson(db, (week?.pieces ?? []).filter((p) => p.state === 'drafted').map((p) => p.id)), now)
         if (due.length > 0) {
           const line = `Still to approve at ${getSiteUrl()}/admin/social: ${due.join('; ')}. An unapproved piece is never published.`
           await sendEmail({ to: PLATFORM_INBOX, subject: `${due.length} social piece${due.length === 1 ? '' : 's'} still to approve`, html: `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`, text: line, messageType: 'social_approvals_needed', recipientRole: 'platform_owner' })

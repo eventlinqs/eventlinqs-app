@@ -10,6 +10,7 @@ import { recordPhaseRun } from '@/lib/ops/phase-runs'
 import { reverifyNights } from '@/lib/listings/reverify-run'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { placementStore, placementWords, placeUnplacedVenues, VENUES_PLACED_PER_TURN } from '@/lib/geography/place-venues'
+import { ledgerStore, ledgerWords, runBacklogLedger } from '@/lib/listings/backlog-ledger'
 
 export const dynamic = 'force-dynamic'
 
@@ -109,6 +110,19 @@ export async function GET(request: NextRequest) {
       }
       console.log(`[cron/listing-occurrences] venues placed: ${placement}`)
     }
+    // EVERY FOUND NIGHT HAS ITS OUTCOME (Lawal's final directive of 6 December 2026, 04:26, section 13; src/lib/listings/
+    // backlog-ledger.ts): every waiting found night in exactly one class, counted here every hour, the started and the
+    // already listed closed with their reason and the links their sources permit carried. Rides this run, so no cron is
+    // added; it leaves the re-read a minute; a failure is said and never fails the turn.
+    let ledger = 'not this turn: too little of the function left'
+    if (Date.now() < started + RUN_BUDGET_MS - 90_000) {
+      try {
+        ledger = ledgerWords(await runBacklogLedger(ledgerStore(createAdminClient()), new Date(), { deadline: started + RUN_BUDGET_MS - 60_000 }))
+      } catch (error) {
+        ledger = `the ledger failed: ${error instanceof Error ? error.message : String(error)}`
+      }
+      console.log(`[cron/listing-occurrences] found nights: ${ledger}`)
+    }
     let reverify = 'not this turn: too little of the function left'
     if (Date.now() < started + RUN_BUDGET_MS - 30_000) {
       try {
@@ -143,7 +157,7 @@ export async function GET(request: NextRequest) {
       endedAt: new Date(),
       units: result.nights,
       result:
-        `${result.nights} nights, ${result.created} made, ${result.failed.length} failed; venues placed: ${placement}; re-read: ${reverify}; IndexNow: ${indexNow}` +
+        `${result.nights} nights, ${result.created} made, ${result.failed.length} failed; venues placed: ${placement}; found nights: ${ledger}; re-read: ${reverify}; IndexNow: ${indexNow}` +
         (result.failed.length > 0
           ? `; failed: ${result.failed.slice(0, 12).map((f) => `series ${f.seriesId} ${f.date ?? '(the night)'}: ${f.why.replace(/\s+/g, ' ').slice(0, 110)}`).join(' | ')}`
           : ''),

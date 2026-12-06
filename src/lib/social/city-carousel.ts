@@ -1,4 +1,4 @@
-import { dayRowOf, featureSlideOf, listEmoji, type CampaignNight, type Slide } from './campaign'
+import { dayRowOf, featureSlideOf, listEmoji, titleNamesPlace, type CampaignNight, type Slide } from './campaign'
 import { midnightIn } from '@/lib/dates/zone-midnight'
 import { goHop } from './go-hop'
 import { getCityBanner } from '@/lib/images/city-photo'
@@ -145,6 +145,18 @@ export function placeOfNight(n: Pick<CampaignNight, 'placeName' | 'venueName'>):
 }
 
 /**
+ * A NIGHT'S CAPTION LINE, ONE WRITER (car 23): its title, then its place unless the title already names it
+ * (campaign.ts titleNamesPlace, the planner's rule too). Production's story of 5 December 2026 printed 'Comedy Republic
+ * Main Stage, Comedy Republic', which the language gate refuses as a repeat (piece-quality.ts); the title naming its
+ * venue already names the place, as the creative intake reads a line's venue (venue-identity.ts namesOwnVenue). Used by
+ * the weekly carousel's caption and the daily story's. Pure.
+ */
+export function nightLineOf(n: Pick<CampaignNight, 'title' | 'placeName' | 'venueName'>): string {
+  const place = placeOfNight(n)
+  return place && !titleNamesPlace(n.title, place) ? `${n.title}, ${place}` : n.title
+}
+
+/**
  * The caption (section 5): one hook line naming the city and the week's dates, one line per event with its day and its
  * place, the question, the one action, then at most three tags. No relative day anywhere, so the hook names the dates and
  * never says "this week" (the playbook's no-relative-date; the cover's own words say it). Each line names its night and
@@ -164,8 +176,7 @@ export function carouselCaption(input: {
   // Caption standard version 2 (caption-marks.ts): it leads with the nights' own emoji (campaign.ts listEmoji), one only.
   const lines = [`${listEmoji(input.nights, false)} Things to do in ${input.city}, ${captionWeek(input.postAt)}.`, '']
   for (const n of input.nights) {
-    const place = placeOfNight(n)
-    lines.push(`${captionDay(n)}: ${n.title}${place ? `, ${place}` : ''}${n.free ? ' (free)' : ''}`)
+    lines.push(`${captionDay(n)}: ${nightLineOf(n)}${n.free ? ' (free)' : ''}`)
   }
   lines.push('', 'Which one are you going to?', '')
   lines.push(input.platform === 'instagram' ? 'Every event and where to book: link in our bio.' : `Every event and where to book: ${input.hop}`)
