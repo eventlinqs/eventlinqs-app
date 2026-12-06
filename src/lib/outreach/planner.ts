@@ -67,7 +67,12 @@ export const SKIP = {
   cap: "the play's cap for today is used",
 } as const
 
-/** The queue run's line: for each play with a pool, the pool, the queued, and the skipped by reason. Pure. */
+/**
+ * The queue run's line: for each play with a pool, the pool, the queued, the held, the skipped by reason and the refused by
+ * reason, so the line itself accounts for every contact of the pool (lessons register row 165: at 01:30 UTC on 6 December
+ * 2026 it read "13 lawful in pool, 0 queued, 9 held, 3 skipped" and one refused contact had no outcome in any record kept).
+ * An address in a refusal's words is never kept in the line; a pool the four counts do not add up to is said. Pure.
+ */
 export function queueLine(reports: readonly PlayReport[]): string {
   const parts: string[] = []
   for (const r of reports) {
@@ -79,9 +84,24 @@ export function queueLine(reports: readonly PlayReport[]): string {
     }
     const skipped = [...by.values()].reduce((a, b) => a + b, 0)
     const reasons = [...by].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${why}`).join(', ')
-    parts.push(`${r.name}: ${r.pool} lawful in pool, ${r.queued} queued, ${r.held.length} held, ${skipped} skipped${reasons ? ` (${reasons})` : ''}`)
+    const refusedBy = new Map<string, number>()
+    for (const x of r.refused) {
+      const key = refusalWords(x.why)
+      refusedBy.set(key, (refusedBy.get(key) ?? 0) + 1)
+    }
+    const refusals = [...refusedBy].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${why}`).join(', ')
+    const unaccounted = r.pool - r.queued - r.held.length - skipped - r.refused.length
+    parts.push(
+      `${r.name}: ${r.pool} lawful in pool, ${r.queued} queued, ${r.held.length} held, ${skipped} skipped${reasons ? ` (${reasons})` : ''}, ${r.refused.length} refused${refusals ? ` (${refusals})` : ''}${unaccounted !== 0 ? `, ${unaccounted} NOT ACCOUNTED FOR` : ''}`,
+    )
   }
   return parts.join('; ')
+}
+
+/** A refusal in the run line's words: any address in it said as "an address", one clause, no list separator, at most 160 characters. Pure. */
+export function refusalWords(why: string): string {
+  const plain = why.replace(/[^\s@()<>,;:"']+@[^\s@()<>,;:"']+/g, 'an address').replace(/ \(.*\)$/, '').replace(/;/g, ',').replace(/[.,\s]+$/, '').trim()
+  return plain.length > 160 ? `${plain.slice(0, 159).trimEnd()}...` : plain || 'no reason given'
 }
 
 /** Each play's decisions as log lines: its cap and use, then each contact queued, held, refused or not drafted, with why. Pure. */
