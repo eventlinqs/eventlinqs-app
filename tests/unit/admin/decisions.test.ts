@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { causeOf, CLASS_ORDER, sortDecisions } from '@/lib/admin/decisions'
+import { causeOf, CLASS_ORDER, opensByDefault, sortDecisions } from '@/lib/admin/decisions'
 import type { QueueItem, Section } from '@/lib/admin/today-math'
 
 /*
@@ -68,5 +68,12 @@ describe('the decisions sort', () => {
     const page = read('src/app/admin/(authed)/decisions/page.tsx')
     expect(page).toContain('decisions.failed.map(')
     expect(page).toContain('decisions.neverKept.map(')
+  })
+
+  it("only what waits on a person opens by default; the engine's own classes fold (6,059 px at 390 on production, 20:44)", () => {
+    expect(CLASS_ORDER.filter((k) => opensByDefault(k))).toEqual(['owner', 'external'])
+    const page = readFileSync(join(process.cwd(), 'src/app/admin/(authed)/decisions/page.tsx'), 'utf8')
+    expect(page).toContain('opensByDefault(c.klass)')
+    expect(page).toContain('<details')
   })
 })

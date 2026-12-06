@@ -15,6 +15,14 @@ export type DecisionClass = 'owner' | 'external' | 'hold' | 'recovering' | 'engi
 
 export const CLASS_ORDER: readonly DecisionClass[] = ['owner', 'external', 'hold', 'recovering', 'engine', 'done']
 
+/**
+ * The classes shown open when the page loads: what waits on a person (an owner decision, or someone outside
+ * EventLinqs). The engine's own classes (holds, recovering, engine owned, completed) fold behind one control, so the
+ * page ends at what needs attention; each count stays on its card and every item is one click away.
+ */
+const OPEN_BY_DEFAULT: ReadonlySet<DecisionClass> = new Set<DecisionClass>(['owner', 'external'])
+export const opensByDefault = (k: DecisionClass): boolean => OPEN_BY_DEFAULT.has(k)
+
 export const CLASS_LABEL: Readonly<Record<DecisionClass, string>> = {
   owner: 'Genuine owner decisions',
   external: 'External blockers',

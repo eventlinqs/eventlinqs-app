@@ -4,7 +4,7 @@ import { requireAdminSession } from '@/lib/admin/auth'
 import { can } from '@/lib/admin/rbac'
 import { recordAuditEvent } from '@/lib/admin/audit'
 import { readTodayQueue } from '@/lib/admin/today'
-import { CLASS_LABEL, CLASS_NOTE, sortDecisions, type CauseGroup, type DecisionClass } from '@/lib/admin/decisions'
+import { CLASS_LABEL, CLASS_NOTE, opensByDefault, sortDecisions, type CauseGroup, type DecisionClass } from '@/lib/admin/decisions'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import { EmptyState, PageHeader, SummaryCard } from '@/components/admin/ui/admin-kit'
 import { AdminToast } from '@/components/admin/ui/admin-toast'
@@ -102,8 +102,15 @@ export default async function AdminDecisionsPage({ searchParams }: { searchParam
               <div className="mt-3">
                 <EmptyState title="Nothing in this class now." />
               </div>
-            ) : (
+            ) : opensByDefault(c.klass) ? (
               c.groups.map((g) => <CauseBlock key={g.cause.key} group={g} all={false} />)
+            ) : (
+              <details data-fold={c.klass} className="mt-2">
+                <summary className="inline-flex min-h-[40px] cursor-pointer items-center text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline">
+                  Show the {c.count} {c.count === 1 ? 'item' : 'items'}
+                </summary>
+                {c.groups.map((g) => <CauseBlock key={g.cause.key} group={g} all={false} />)}
+              </details>
             )}
           </section>
         ))
