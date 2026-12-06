@@ -108,39 +108,43 @@ describe('1. the same purpose and event twice is refused; another event is anoth
   })
 })
 
-describe('2. a second category inside the gap is held, with its reason and its next eligible date', () => {
-  it('ACQ to an organiser whose PERM letter went five days ago and is unanswered is not drafted: held until the gap passes', async () => {
+describe('2. a second category is held, with its reason, and never by waiting', () => {
+  it('ACQ to an organiser whose PERM letter went five days ago and is unanswered is not drafted: held by the one contact rule, no date to wait for', async () => {
     const { db, tables } = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', '2026-11-17T20:00:00Z')] }))
     const r = await draft(db, { contact: 'c1', template: 'tpl-acq', context: 'event:E1' })
-    expect(r).toMatchObject({ state: 'held by policy', rule: 'gap', nextEligibleAt: new Date(Date.parse('2026-11-17T20:00:00Z') + GAP_DAYS * DAY).toISOString() })
-    expect(r.state === 'held by policy' ? r.reason : '').toMatch(/18 Nov 2026.*18 Dec 2026/s)
+    expect(r).toMatchObject({ state: 'held by policy', rule: 'contacted', nextEligibleAt: null })
+    expect(r.state === 'held by policy' ? r.reason : '').toMatch(/first written unsolicited on 18 Nov 2026/)
+    expect(r.state === 'held by policy' ? r.reason : '').not.toMatch(/Dec 2026/)
     expect(live(tables)).toHaveLength(1)
   })
 
-  it('the same organiser on its other address is held too: the gap is the organiser\'s, not the address\'s', async () => {
+  it('the same organiser on its other address is held too: the rule is the organiser\'s, not the address\'s', async () => {
     const { db } = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', '2026-11-17T20:00:00Z')] }))
     expect((await draft(db, { contact: 'c2', template: 'tpl-acq', context: 'event:E1' })).state).toBe('held by policy')
   })
 
-  it('at send: a queued ACQ letter inside the gap is never sent; it is set aside with the reason and the date', async () => {
+  it('at send: a queued ACQ letter to an organiser already written to is never sent; it is set aside with the reason', async () => {
     const { db, tables } = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', '2026-11-17T20:00:00Z'), queuedLetter('q-acq', 'c1', 'tpl-acq', 'ACQ', MON_6)] }))
     const report = await sends.sender(db)
     expect(report.sent).toEqual([])
     expect(recordedOutreachMail()).toHaveLength(0)
     const q = tables.outreach_touches.find((r) => r.id === 'q-acq')!
     expect(q.state).toBe('void')
-    expect(String(q.void_reason)).toMatch(/contact policy.*18 Dec 2026/s)
+    expect(String(q.void_reason)).toMatch(/contact policy \(contacted\): first written unsolicited on 18 Nov 2026/)
   })
 })
 
-describe('3. after the gap it is allowed', () => {
-  it('a day short of the gap it is held, with the gap\'s end as its next eligible date; from the gap\'s end it is drafted', async () => {
+// SUPERSEDED: until 6 December 2026 this section was "3. after the gap it is allowed", and from the gap's end the letter was
+// drafted. Lawal's 15:37 of that day: "The 30-day interval is not automatic permission to contact an organiser again".
+describe('3. after the gap it is still held: thirty days are never permission', () => {
+  it('a day short of the gap, at its end and a year on, nothing is drafted and the hold names no date', async () => {
     const sentAt = '2026-10-23T19:00:00Z'
     const ends = new Date(Date.parse(sentAt) + GAP_DAYS * DAY)
-    const short = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', sentAt)] }))
-    expect(await draft(short.db, { contact: 'c1', template: 'tpl-acq', context: 'event:E1', at: new Date(ends.getTime() - DAY) })).toMatchObject({ state: 'held by policy', nextEligibleAt: ends.toISOString() })
-    const after = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', sentAt)] }))
-    expect((await draft(after.db, { contact: 'c1', template: 'tpl-acq', context: 'event:E1', at: ends })).state).toBe('done')
+    for (const at of [new Date(ends.getTime() - DAY), ends, new Date(ends.getTime() + 365 * DAY)]) {
+      const { db, tables } = fakeOutreachDb(world({ outreach_touches: [sentPerm('c1', sentAt)] }))
+      expect(await draft(db, { contact: 'c1', template: 'tpl-acq', context: 'event:E1', at }), at.toISOString()).toMatchObject({ state: 'held by policy', rule: 'contacted', nextEligibleAt: null })
+      expect(live(tables)).toHaveLength(1)
+    }
   })
 })
 
@@ -243,14 +247,14 @@ describe('7. a retried send gives one message', () => {
   })
 })
 
-describe('the twelve of Monday 23 November: held, each with its reason and its next eligible date', () => {
-  it('written on 18 November (Geelong Gallery on 20 November) and unanswered: at 06:00 on the 23rd the offer is held, eligible from 18 and 20 December', async () => {
+describe('the twelve of Monday 23 November: held, each with its reason, never by waiting', () => {
+  it('written on 18 November (Geelong Gallery on 20 November) and unanswered: at 06:00 on the 23rd the offer is held, with no date it may go from', async () => {
     const { db } = fakeOutreachDb(world({ outreach_touches: [sentPerm('c3', '2026-11-17T21:00:00Z'), sentPerm('c1', '2026-11-19T21:00:00Z')] }))
     const hall = await draft(db, { contact: 'c3', template: 'tpl-acq', context: 'event:E3' })
     const gallery = await draft(db, { contact: 'c1', template: 'tpl-acq', context: 'event:E1' })
-    expect(hall).toMatchObject({ state: 'held by policy', rule: 'gap' })
-    expect(gallery).toMatchObject({ state: 'held by policy', rule: 'gap' })
-    expect(hall.state === 'held by policy' ? hall.reason : '').toMatch(/18 Dec 2026/)
-    expect(gallery.state === 'held by policy' ? gallery.reason : '').toMatch(/20 Nov 2026.*20 Dec 2026/s)
+    expect(hall).toMatchObject({ state: 'held by policy', rule: 'contacted', nextEligibleAt: null })
+    expect(gallery).toMatchObject({ state: 'held by policy', rule: 'contacted', nextEligibleAt: null })
+    expect(hall.state === 'held by policy' ? hall.reason : '').toMatch(/first written unsolicited on 18 Nov 2026/)
+    expect(gallery.state === 'held by policy' ? gallery.reason : '').toMatch(/first written unsolicited on 20 Nov 2026/)
   })
 })

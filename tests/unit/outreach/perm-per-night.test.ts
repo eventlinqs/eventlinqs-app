@@ -15,8 +15,9 @@ import { contactDecision } from '@/lib/outreach/contact-policy'
  * (src/lib/outreach/lifecycle-read.ts) counted ANY PERM-IMAGE letter going or sent to ANY of the organiser's contacts as
  * "already asked: ... one goes per organiser", for every night of theirs, for ever. So once the contact policy's 30 day
  * gap ended, none of their later nights would ever be asked. These drive the real reader with the database stood in.
- * When a letter may go stays the contact policy's (30 days, replies, unsubscribes), unchanged; whether a night needs
- * asking is the night's own.
+ * Whether a letter may go stays the contact policy's (replies, unsubscribes and, since Lawal's 15:37 of 6 December 2026,
+ * the one contact rule: an organiser already written to unsolicited is never written cold again, however long ago);
+ * whether a night needs asking is the night's own.
  */
 const ORIGIN = 'https://www.eventlinqs.com.au'
 // Saturday 14 November 2026, 07:00 in Melbourne, inside law 44's window.
@@ -97,15 +98,16 @@ describe('Test 1: a night with no approved image, whose organiser was asked abou
     expect(read).toMatchObject({ state: 'read', eventId: 'e-a' })
   })
 
-  it('and the contact policy alone decides when: 35 days after that letter the gap allows it, 5 days after it holds it', () => {
+  // Until 6 December 2026 the gap allowed this letter 35 days on; Lawal's 15:37 of that day: "The 30-day interval is not automatic permission to contact an organiser again".
+  it('and the contact policy alone decides whether it goes: an organiser already asked about night B is not written cold again, 5 days or 35 days after', () => {
     const history = (sentAt: string) => ({
       organiserId: 'o-hall', contacts: [{ id: CONTACT.id, address: CONTACT.address, basis: CONTACT.basis }],
       touches: [{ id: 't-b', contactId: CONTACT.id, purpose: 'cadence', step: 1, category: 'PERM', state: 'sent', sentAt, scheduledFor: sentAt }],
       replies: [], suppressed: [], bounced: [], claimed: false,
     })
     const candidate = { contactId: CONTACT.id, purpose: 'cadence', step: 1, templateKey: 'lifecycle_perm', moment: 'draft' as const }
-    expect(contactDecision(candidate, history(new Date(NOW.getTime() - 35 * DAY).toISOString()), NOW)).toEqual({ state: 'allowed' })
-    expect(contactDecision(candidate, history(new Date(NOW.getTime() - 5 * DAY).toISOString()), NOW)).toMatchObject({ state: 'held', rule: 'gap' })
+    expect(contactDecision(candidate, history(new Date(NOW.getTime() - 35 * DAY).toISOString()), NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+    expect(contactDecision(candidate, history(new Date(NOW.getTime() - 5 * DAY).toISOString()), NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
   })
 })
 
