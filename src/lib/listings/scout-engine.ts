@@ -31,11 +31,19 @@ import { CAPTURE_RULE_CITIES, type CaptureCity } from './capture-rule'
 export const SCOUT_PER_NIGHT = 12
 
 /**
- * The hour of the collection run that scouts, in Melbourne: the 23:25 turn, the night's (Lawal's 'nightly'), so a source
- * it registers is read in the next morning's 05:25 turn; and the first scheduled proof falls the night it ships (his
- * 12:40 of 13 November 2026: every engine finished tonight).
+ * THE SCOUT'S TURN IS ONE THE SCHEDULE HAS (lessons register row 151; the PM's 05:40 of 6 December 2026, (2)). It scouts
+ * once a night (Lawal's 'nightly'), in the collection run's evening turn: 21:25 in Melbourne in summer time and 20:25 in
+ * winter (vercel.json, "25 4,10,16,22 * * *" UTC), before the basis pool reads at 23:30, so an organiser it enters is
+ * read the same night. It was the 23:25 turn until #313 (20 November 2026) moved the schedule and left no 23:25 turn, so
+ * the scout never ran again. tests/unit/listings/scout-has-its-turn.test.ts reads the schedule itself: a schedule that
+ * leaves the scout no turn a night, or two, is red.
  */
-export const SCOUT_HOUR = 23
+export const SCOUT_HOURS: readonly number[] = [20, 21]
+
+/** Whether a collection turn starting at this time is the scout's, by its hour in Melbourne. Pure. */
+export function isScoutTurn(at: Date): boolean {
+  return SCOUT_HOURS.includes(Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: 'numeric', hourCycle: 'h23' }).format(at)))
+}
 
 /** Any one of these in a terms page refuses the site (the Engine Book's capture section, part 8). */
 export const TERMS_REFUSE: readonly { name: string; re: RegExp }[] = [
