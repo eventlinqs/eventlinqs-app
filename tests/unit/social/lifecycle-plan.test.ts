@@ -4,6 +4,7 @@ import { ctaFor } from '@/lib/events/cta'
 import { creativeRefusals, type CampaignNight } from '@/lib/social/campaign'
 import { law37Refusal } from '@/lib/social/law37'
 import { parseMomentKey, planLifecyclePieces } from '@/lib/social/lifecycle-plan'
+import { languageFaults } from '@/lib/social/piece-quality'
 
 // Train AI-2 (law 37 (l), law 40): the lifecycle planner's reads and pieces, end to end on a fixture. The history is read
 // first; the day's few are planned, each a law 37 photograph whole with its own words and its own link per network; a
@@ -109,6 +110,21 @@ describe('the lifecycle planner, end to end on a fixture', () => {
     for (const p of pieces) {
       expect(law37Refusal(p.slides)).toBeNull()
       expect(creativeRefusals({ slides: p.slides, versions: p.versions } as never, new Map()).filter((r) => /utm_source/.test(r))).toEqual([])
+    }
+  })
+
+  // CAR 23'S CLASS SEARCH (the PM's 06:40 of 6 December 2026): the lifecycle prints its night's title as every drawing
+  // prints it (campaign.ts postTitle), so its own language gate passes its words. Red on the parent, whose fact block
+  // printed the room suffix as the listing typed it ('Harbour Lights Festival- Main Stage'), which the gate refuses.
+  it("prints its night's title as every drawing prints it, so its own language gate passes its words", async () => {
+    const db = fakeDb({ assets: [asset('a1', 'https://x/lead.jpg', 1), asset('a2', 'https://x/second.jpg', 2, 1080, 1350)] })
+    const { pieces } = await planLifecyclePieces(db, { now: NOW, nights: [night({ title: 'Harbour Lights Festival- Main Stage' })], origin: 'https://www.eventlinqs.com.au' })
+    expect(pieces.length).toBeGreaterThan(0)
+    for (const p of pieces) {
+      const words = [p.caption, p.versions.instagram.hook, p.versions.facebook.caption].join('\n')
+      expect(words).toContain('Harbour Lights Festival')
+      expect(words).not.toContain('Main Stage')
+      expect(languageFaults(words.split('\n').filter((l) => l.includes('Harbour Lights'))), words).toEqual([])
     }
   })
 
