@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { readEveryRow } from '@/lib/supabase/read-every-row'
+import { readEveryRowIn } from '@/lib/supabase/read-every-row-in'
+import { BUSINESS_ZONE } from '@/lib/admin/period'
 
 /**
  * Admin GMV / financial analytics. Read-only aggregation over existing tables
@@ -70,6 +72,14 @@ export interface GmvMonthPoint {
   gmvCents: number
 }
 
+const MONTH = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_ZONE, year: 'numeric', month: '2-digit' })
+
+/** The order's month on Melbourne's calendar, YYYY-MM (section 11 (d): Melbourne's business day, never UTC's). Pure. */
+export function monthKeyIn(iso: string): string {
+  const parts = MONTH.formatToParts(new Date(iso))
+  return `${parts.find((p) => p.type === 'year')?.value}-${parts.find((p) => p.type === 'month')?.value}`
+}
+
 export interface TopOrganiser {
   organisationId: string
   name: string
@@ -84,11 +94,17 @@ export interface AnalyticsDashboard {
 }
 
 interface DashOrderRow extends GmvOrderRow {
+  id: string
   created_at: string
   organisation_id: string
 }
 
-export async function getAnalyticsDashboard(): Promise<AnalyticsDashboard> {
+/**
+ * THE SELECTED PERIOD ONLY (section 11 (d) and (i) of the master order; tests/unit/admin/analytics-period.test.ts): the
+ * orders created in [start, end), Melbourne's business days as the page's date control gives them, and the refunds of
+ * those orders, so a page load reads one period's records and never the whole history.
+ */
+export async function getAnalyticsDashboard(range: { start: Date; end: Date }): Promise<AnalyticsDashboard> {
   const db = createAdminClient()
 
   /*
@@ -122,8 +138,9 @@ export async function getAnalyticsDashboard(): Promise<AnalyticsDashboard> {
    * throws on a failed page, so the screen now fails rather than lies.
    *
    * WHAT THIS DOES NOT FIX, stated rather than implied: the aggregation still
-   * happens in the app, so this now reads every order into memory on every load.
-   * That is the tradeoff the module header already names, and it is the right
+   * happens in the app, so this reads every order of the selected period into
+   * memory on each load (since 6 December 2026 the period, never the whole
+   * history; before then, every order ever made). That is the tradeoff the module header already names, and it is the right
    * way round: `readEveryRow` refuses past 200,000 rows, so the failure mode at
    * real scale is a loud one rather than a quiet wrong number. The materialised
    * rollup the header calls for is the fix for the cost, and it is a separate
@@ -132,38 +149,41 @@ export async function getAnalyticsDashboard(): Promise<AnalyticsDashboard> {
   const orders = await readEveryRow<DashOrderRow>('the admin GMV orders', (from, to) =>
     db
       .from('orders')
-      .select('total_cents, platform_fee_cents, status, created_at, organisation_id')
+      .select('id, total_cents, platform_fee_cents, status, created_at, organisation_id')
       .eq('currency', ANALYTICS_CURRENCY)
       .eq('is_test', false)
+      .gte('created_at', range.start.toISOString())
+      .lt('created_at', range.end.toISOString())
       .order('id', { ascending: true })
       .range(from, to),
   )
 
-  const refunds = await readEveryRow<{ amount_cents: number; status: string }>(
+  // The refunds of the period's sold orders only, never every refund ever made (Today reads them the same way).
+  const soldIds = orders.filter((o) => GMV_STATUSES.has(o.status)).map((o) => o.id)
+  const refunds = await readEveryRowIn<{ amount_cents: number; status: string }>(
     'the admin GMV refunds',
-    (from, to) =>
+    soldIds,
+    (chunk, from, to) =>
       db
         .from('refunds')
-        .select('amount_cents, status')
-        .eq('currency', ANALYTICS_CURRENCY)
+        .select('id, amount_cents, status')
+        .in('order_id', chunk)
         .order('id', { ascending: true })
         .range(from, to),
   )
 
   const summary = aggregateGmv(orders, refunds)
 
-  // GMV by month (last 6 months, ascending).
+  // GMV by Melbourne month across the period, ascending.
   const monthMap = new Map<string, number>()
   for (const o of orders) {
-    if (!GMV_STATUSES.has(o.status)) continue
-    const month = (o.created_at ?? '').slice(0, 7)
-    if (!month) continue
+    if (!GMV_STATUSES.has(o.status) || !o.created_at) continue
+    const month = monthKeyIn(o.created_at)
     monthMap.set(month, (monthMap.get(month) ?? 0) + Number(o.total_cents ?? 0))
   }
   const byMonth: GmvMonthPoint[] = [...monthMap.entries()]
     .map(([month, gmvCents]) => ({ month, gmvCents }))
     .sort((a, b) => a.month.localeCompare(b.month))
-    .slice(-6)
 
   // Top organisers by GMV.
   const orgMap = new Map<string, number>()
