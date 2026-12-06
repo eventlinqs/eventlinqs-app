@@ -101,7 +101,7 @@ export function TaxDetailsForm({ organisationId, legalName, abn, gstRegistered, 
             className="mt-1 h-5 w-5 rounded border-ink-300"
           />
           <label htmlFor="gstRegistered" className="text-sm text-ink-900">
-            My business is registered for GST
+            My business is registered for GST{' '}
             <span className="mt-1 block text-xs text-ink-400">
               Registration is separate from having an ABN. Turn this on only if you are registered,
               because a tax invoice tells your buyer they may claim the GST back.
