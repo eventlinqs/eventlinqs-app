@@ -17,7 +17,6 @@ import {
  */
 
 const NOW = new Date('2026-11-22T19:00:00Z') // Monday 23 November 2026, 06:00 in Melbourne
-const DAY = 86_400_000
 
 const history = (over: Partial<PolicyHistory> = {}): PolicyHistory => ({
   organiserId: 'o1',
@@ -88,13 +87,15 @@ describe('the precedence, exactly as ruled', () => {
   })
 })
 
-describe('frequency: one unsolicited first touch inside the gap', () => {
-  it('any category, any of their addresses, counts; the next eligible moment is the gap after the last unanswered one', () => {
+describe('the one contact rule: one unsolicited first touch, never another by waiting', () => {
+  // Until 6 December 2026 this held only until the gap after the last unanswered letter ("so the next may go from
+  // 18 Dec 2026"); Lawal's 15:37 of that day: "The 30-day interval is not automatic permission to contact an organiser again" (one-contact-never-re-lettered.test.ts).
+  it('any category, any of their addresses, counts; the hold names the first letter and no moment: it never lifts by waiting', () => {
     const h = history({ touches: [sent('c2', '2026-11-01T00:00:00Z', 'ACQ'), sent('c2', '2026-11-17T20:00:00Z', 'PERM')] })
     const d = contactDecision(cold(), h, NOW)
-    expect(d).toMatchObject({ state: 'held', rule: 'gap', nextEligibleAt: new Date(Date.parse('2026-11-17T20:00:00Z') + 30 * DAY).toISOString() })
+    expect(d).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
     expect(d.state === 'held' ? d.reason : '').toBe(
-      'last written unsolicited on 18 Nov 2026 (a PERM letter to events@gallery.example) and not answered; one unsolicited first letter per 30 days, so the next may go from 18 Dec 2026',
+      'first written unsolicited on 1 Nov 2026 (ACQ, to events@gallery.example) and not answered: under the one contact rule an organiser already written to is never sent another unsolicited first letter, however long ago; only their reply, a follow up they ask for, or their own account or consent opens the way',
     )
   })
 
@@ -107,9 +108,9 @@ describe('frequency: one unsolicited first touch inside the gap', () => {
 
   it('before drafting a letter already queued counts as written; at send only one being sent does, so two queued letters never hold each other', () => {
     const queued = { id: 'q', contactId: 'c2', purpose: 'cadence', step: 1, category: 'PERM', state: 'queued', sentAt: null, scheduledFor: NOW.toISOString() }
-    expect(contactDecision(cold(), history({ touches: [queued] }), NOW)).toMatchObject({ rule: 'gap', nextEligibleAt: new Date(NOW.getTime() + 30 * DAY).toISOString() })
+    expect(contactDecision(cold(), history({ touches: [queued] }), NOW)).toMatchObject({ rule: 'contacted', nextEligibleAt: null })
     expect(contactDecision(cold({ moment: 'send' }), history({ touches: [queued] }), NOW)).toEqual({ state: 'allowed' })
-    expect(contactDecision(cold({ moment: 'send' }), history({ touches: [{ ...queued, state: 'sending' }] }), NOW)).toMatchObject({ rule: 'gap' })
+    expect(contactDecision(cold({ moment: 'send' }), history({ touches: [{ ...queued, state: 'sending' }] }), NOW)).toMatchObject({ rule: 'contacted' })
   })
 
   it('a held draft, never sent, does not count', () => {

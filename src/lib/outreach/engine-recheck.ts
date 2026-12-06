@@ -50,6 +50,8 @@ export interface RecheckStore {
   check(r: { organiserId: string; address: string; pageUrl: string; pageHtml: string; inGuideCity: boolean; eventsSeenOn?: string | null; kind: 'own domain' | 'free mail'; quote: string }): Promise<'checked' | 'left'>
   /** The reason the engine could not clear it, or that it did, with the day. */
   note(contactId: string, note: string, day: string): Promise<void>
+  /** A verdict about the address itself, applied to the contact's held first letters (row 166): what was done, or null when none is held. */
+  releaseHeld?(c: UntickedContact, verdict: string): Promise<string | null>
 }
 
 export const RECHECK_PER_TURN = 40
@@ -84,6 +86,35 @@ export function recheckRefusal(c: UntickedContact, html: string): string | null 
     if (!c.eventsSeenOn || !/^https:\/\/\S+$/i.test(c.eventsSeenOn)) return 'no road places the organiser in a city, and no page on record shows the events it runs'
   }
   return null
+}
+
+/**
+ * A HELD LETTER IS NEVER LEFT WITHOUT A WAY ON (lessons register row 166; LAW 57, complete autonomous execution: reroute is
+ * one of the engine's paths, and the customer is never the recovery). A verdict about the address itself (its page no
+ * longer publishes it, it is at another organisation's domain, or the page it was published on is gone, 404 or 410) left
+ * its held first letter with no terminal path, and while that letter was held the database refused every other address
+ * of the same organiser (outreach_touch_is_lawful lines 81 and 82: "refused: this organiser is already being contacted
+ * through %."). Production, 6 December 2026: Seanchai Irish Pub's letter held from 5 December 17:15 UTC on "its page no
+ * longer publishes the address", its second published address refused at every turn. Such a verdict now voids the held
+ * letter, the verdict its reason, when the organiser has another address never written to; the planner drafts that one in
+ * its next turn through every check again. Nothing was sent, so the one contact rule holds. With no other address the
+ * letter stays held and is read again, never dropped. A verdict about the organiser (a statement against messages, no
+ * website, its city) never releases: every address of theirs meets it. Reversal condition: a held first letter voided
+ * while its address passed the engine's check, or while the organiser had no other unwritten address.
+ */
+export function reroutes(outcome: string): boolean {
+  return outcome === 'its page no longer publishes the address' || outcome.startsWith("another organisation's domain (") || /^the page answered (404|410)$/.test(outcome)
+}
+
+/** What an address verdict does to a contact's held first letters, given the organiser's other addresses. Pure. */
+export function releaseDecision(
+  heldIds: readonly string[],
+  others: readonly { readonly id: string; readonly written: boolean }[],
+  verdict: string,
+): { readonly void: readonly string[]; readonly why: string } | { readonly keep: string } | null {
+  if (heldIds.length === 0) return null
+  if (!others.some((o) => !o.written)) return { keep: 'its held first letter stays held, since the organiser has no other unwritten address; it is read again next turn' }
+  return { void: [...heldIds], why: `${verdict}: voided by the engine so the organiser's next unwritten address is drafted in the next turn, through every check again (lessons register row 166)` }
 }
 
 /** One turn: up to `cap` unticked contacts, each read once, each in its own guard; no new read past the deadline. */
@@ -140,6 +171,15 @@ async function recheckContacts(store: RecheckStore, fetcher: Fetcher, contacts: 
       outcome = await readOne(store, fetcher, c, pauseMs)
     } catch (error) {
       outcome = `the read failed: ${error instanceof Error ? error.message : String(error)}`
+    }
+    // Row 166: a verdict about the address itself releases its held first letter to the organiser's next address. Its own guard.
+    if (store.releaseHeld && reroutes(outcome)) {
+      try {
+        const done = await store.releaseHeld(c, outcome)
+        if (done) outcome = `${outcome}; ${done}`
+      } catch (error) {
+        outcome = `${outcome}; its held first letter could not be released: ${error instanceof Error ? error.message : String(error)}`
+      }
     }
     try {
       await store.note(c.contactId, outcome === 'checked' ? 'cleared by the engine: its page saved with its sha256' : outcome, day)
@@ -246,6 +286,26 @@ export function engineRecheckStore(db: Db): RecheckStore {
     async note(contactId, note, day) {
       const { error } = await db.from('organiser_contacts').update({ engine_check_note: note.slice(0, 500), engine_checked_on: day }).eq('id', contactId)
       if (error) throw new Error(error.message)
+    },
+    // Row 166: the contact's held general first letters (ACQ, step 1, cadence), the organiser's other addresses and whether
+    // each was ever written to (any touch, as the planner's pool counts it); the void only while each letter is still held.
+    async releaseHeld(c, verdict) {
+      const held = await db.from('outreach_touches').select('id').eq('contact_id', c.contactId).eq('state', 'held').eq('step', 1).eq('purpose', 'cadence').eq('comms_category', 'ACQ')
+      if (held.error) throw new Error(`its held first letters could not be read: ${held.error.message}`)
+      const heldIds = (held.data ?? []).map((t) => t.id as string)
+      if (heldIds.length === 0) return null
+      const others = await db.from('organiser_contacts').select('id').eq('organiser_id', c.organiserId).eq('channel', 'email').neq('basis', 'none').neq('id', c.contactId)
+      if (others.error) throw new Error(`the organiser's other addresses could not be read: ${others.error.message}`)
+      const ids = (others.data ?? []).map((o) => o.id as string)
+      const touched = ids.length > 0 ? await db.from('outreach_touches').select('contact_id').in('contact_id', ids) : { data: [] as { contact_id: string }[], error: null }
+      if (touched.error) throw new Error(`the other addresses' letters could not be read: ${touched.error.message}`)
+      const written = new Set((touched.data ?? []).map((t) => t.contact_id as string))
+      const decision = releaseDecision(heldIds, ids.map((id) => ({ id, written: written.has(id) })), verdict)
+      if (decision === null) return null
+      if ('keep' in decision) return decision.keep
+      const voided = await db.from('outreach_touches').update({ state: 'void', void_reason: decision.why }).in('id', [...decision.void]).eq('state', 'held').select('id')
+      if (voided.error) throw new Error(`its held first letter could not be voided: ${voided.error.message}`)
+      return `its held first letter voided (${(voided.data ?? []).length}); the organiser's next unwritten address is drafted in the next turn`
     },
   }
 }
