@@ -4,7 +4,7 @@ import { tierOf } from '@/lib/events/relevance'
 import { readPlatformOrganiserIds } from '@/lib/growth/platform-organiser'
 import { crmNameKey } from '@/lib/listings/discovery-organisers'
 import { presenterNamedIn } from '@/lib/listings/shown-organiser'
-import type { CampaignNight, PiecePlan, Slide } from './campaign'
+import { postTitle, type CampaignNight, type PiecePlan, type Slide } from './campaign'
 import { goHop } from './go-hop'
 import { pastLatest, timingOf } from './timing'
 import {
@@ -514,7 +514,10 @@ export async function planLifecyclePieces(
     const repeatDay = repeatDayOf(c.run, c.moment.kind, day)
     const startedByBand = (c.moment.kind === 'first_day' || c.moment.kind === 'running' || c.moment.kind === 'final_day' || repeatDay) && onNow
     // The night's own first line from its listing's words (the PM's 05:02, item 1), else the moment's bank.
-    const hook = hookFor(c.moment.kind, experiencesOf(n.summary, n.title), n.placeName ?? n.venueName ?? null, { startedByBand, repeatDay, title: n.title })
+    // The title as every drawing prints it (campaign.ts postTitle; car 23's class search of 6 December 2026): its first
+    // line and its fact block print it; the listing's own stays in its history and its checks, which compare it.
+    const shown = postTitle(n.title, n.venueName ?? null)
+    const hook = hookFor(c.moment.kind, experiencesOf(n.summary, n.title), n.placeName ?? n.venueName ?? null, { startedByBand, repeatDay, title: shown })
     const first = firstLineFor(c.moment.kind, c.run.salesOpen, lines, seedOf(`${c.run.key}|${day}|${c.moment.format}`), startedByBand, repeatDay, hook)
     if (first === null) {
       notes.push(`${n.title} ${c.moment.kind} ${c.moment.format}: every first line was used inside ${FIRST_LINE_WINDOW_DAYS} days; not posted`)
@@ -539,7 +542,7 @@ export async function planLifecyclePieces(
     const nightDay = dayIn(new Date(ln.startDate), ln.timezone?.trim() || c.run.zone)
     const maker = n.organiser ?? presenterNamedIn(ownWords.get(n.eventId) ?? null)
     const facts = {
-      title: n.title,
+      title: shown,
       place,
       // A feed post's day line says its weekday and date once, in full (feedNightDates), with no day word beside it; a story,
       // which expires within the day, keeps Today or Tomorrow beside its date (the PM's verify of 23 November 2026).

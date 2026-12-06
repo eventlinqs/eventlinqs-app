@@ -1,6 +1,6 @@
 import { midnightIn } from '@/lib/dates/zone-midnight'
 import { dayRowOf, listEmoji, type CampaignNight, type Slide } from './campaign'
-import { captionDay, iconRow, placeOfNight, relationshipOf, type CarouselNight, type CityPhoto } from './city-carousel'
+import { captionDay, iconRow, nightLineOf, relationshipOf, type CarouselNight, type CityPhoto } from './city-carousel'
 
 /**
  * THE DAILY CITY STORY, TONIGHT'S PICKS (the PM's 01:02 item 4 of 25 November 2026: "Stories: one a day per active city
@@ -93,10 +93,7 @@ export function cityStoryDesign(input: {
     lead: picks.map((n) => dayRowOf(n)),
   }
   const link = `${input.origin.replace(/\/+$/, '')}/city/${input.city.slug}`
-  const lines = picks.map((n) => {
-    const place = placeOfNight(n)
-    return `${captionDay(n)}: ${n.title}${place ? `, ${place}` : ''}`
-  })
+  const lines = picks.map((n) => `${captionDay(n)}: ${nightLineOf(n)}`)
   const head = `${listEmoji(picks, false)} Tonight in ${input.city.name}, ${captionDay(picks[0])}.`
   const tags = input.tags.slice(0, 3).map((t) => (t.startsWith('#') ? t : `#${t}`)).join(' ')
   const caption = (action: string) => [head, '', ...lines, '', action, ...(tags ? ['', tags] : [])].join('\n')
