@@ -79,7 +79,7 @@ function rateText(value: number | null): string {
 function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <td className="flex items-baseline justify-between gap-6 py-1 tabular-nums text-[var(--admin-ink)] md:table-cell md:py-3 md:pr-4 md:text-right md:align-top">
-      <span aria-hidden className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)] md:hidden">
+      <span aria-hidden className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)] md:hidden">
         {label}
       </span>
       <span>{children}</span>
@@ -119,7 +119,7 @@ export default async function AdminTrafficPage({ searchParams }: Props) {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Free traffic</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Where the people who look at event pages came from, and which of those channels produced
@@ -211,7 +211,7 @@ export default async function AdminTrafficPage({ searchParams }: Props) {
                 Event page visits, orders and tickets by traffic channel, {windowLabel(days)}
               </caption>
               <thead className="sr-only md:not-sr-only">
-                <tr className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+                <tr className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
                   <th scope="col" className="pb-3 pr-4 text-left font-normal">Channel</th>
                   <th scope="col" className="pb-3 pr-4 text-right font-normal">Visits</th>
                   <th scope="col" className="pb-3 pr-4 text-right font-normal">Orders</th>

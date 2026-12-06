@@ -207,3 +207,28 @@ export function countFrom(answer: { count: number | null; error: { message: stri
   if (answer.count === null) return { value: null, note: 'could not be read: the count came back empty' }
   return { value: answer.count }
 }
+
+/**
+ * ONE POST WAITING (section 11 (e) of the master order; tests/unit/admin/one-waiting-post.test.ts). This week's pieces
+ * counted from the social store's own state (readCampaign, src/lib/social/store.ts), the state the decisions queue
+ * reads: a piece waits for approval only while its newest revision is drafted, neither approved nor rejected nor gone.
+ * Posted is a piece gone to a network; a partner kit marked sent is gone but never counted as posted. Pure.
+ */
+export type CountedPiece = {
+  readonly state: 'drafted' | 'rejected' | 'approved' | 'gone'
+  readonly kind: string
+  readonly postUrl: string | null
+  readonly schedule: readonly { readonly state: string }[]
+}
+
+export function pieceCounts(pieces: readonly CountedPiece[]): { pieces: number; toApprove: number; scheduled: number; held: number; posted: number; kits: number } {
+  const schedules = pieces.flatMap((p) => p.schedule)
+  return {
+    pieces: pieces.length,
+    toApprove: pieces.filter((p) => p.state === 'drafted').length,
+    scheduled: schedules.filter((s) => s.state === 'scheduled').length,
+    held: schedules.filter((s) => s.state === 'held').length,
+    posted: pieces.filter((p) => p.state === 'gone' && p.postUrl !== null && p.postUrl !== 'sent').length,
+    kits: pieces.filter((p) => p.kind === 'partner_kit').length,
+  }
+}

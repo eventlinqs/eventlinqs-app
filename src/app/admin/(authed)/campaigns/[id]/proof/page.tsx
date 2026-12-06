@@ -71,7 +71,7 @@ export default async function CampaignProofPage({ params }: Props) {
   return (
     <div className="mx-auto max-w-3xl">
       <header className="mb-10">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Campaign proof</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Campaign proof</p>
         <h1 className="mt-2 font-display text-2xl font-bold tracking-tight">{campaign.name}</h1>
         <p className="mt-2 text-sm text-[var(--admin-soft)]">
           {campaign.organisationName}, {campaign.eventTitle}. Measured from{' '}
@@ -97,7 +97,7 @@ export default async function CampaignProofPage({ params }: Props) {
       ) : (
         <>
           <section className="rounded-2xl border border-[var(--admin-line)] bg-[var(--admin-paper)] px-8 py-10">
-            <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">{headline.label}</p>
+            <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">{headline.label}</p>
             {headline.unavailable ? (
               <p className="mt-4 text-lg leading-relaxed text-[var(--admin-ink)]">{headline.display}</p>
             ) : (
@@ -107,7 +107,7 @@ export default async function CampaignProofPage({ params }: Props) {
             )}
 
             <div className="mt-8 border-t border-[var(--admin-line)] pt-6">
-              <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">{fee.label}</p>
+              <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">{fee.label}</p>
               {fee.unavailable ? (
                 <>
                   <p className="mt-3 text-base leading-relaxed text-amber-800">{fee.display}</p>

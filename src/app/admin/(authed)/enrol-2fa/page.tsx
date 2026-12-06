@@ -77,7 +77,7 @@ export default async function EnrolTwoFactorPage() {
   return (
     <div className="mx-auto max-w-xl">
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Two-factor</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Two-factor</p>
         <h1 className="mt-2 font-display text-2xl font-bold tracking-tight">Enrol your authenticator</h1>
         <p className="mt-2 text-sm text-[var(--admin-soft)]">
           Add a 30-second code from Google Authenticator, 1Password, Authy, or Bitwarden. You will use
@@ -118,13 +118,13 @@ export default async function EnrolTwoFactorPage() {
         )}
 
         <div className="mt-4">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Secret</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Secret</p>
           <code className="mt-1 block break-all rounded-md border border-[var(--admin-line)] bg-black/30 px-3 py-2 font-mono text-sm text-[var(--admin-ink)]">
             {prep.secretBase32}
           </code>
         </div>
         <div className="mt-4">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">otpauth URI</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">otpauth URI</p>
           <code className="mt-1 block break-all rounded-md border border-[var(--admin-line)] bg-black/30 px-3 py-2 font-mono text-xs text-[var(--admin-ink)]">
             {prep.otpauthUri}
           </code>

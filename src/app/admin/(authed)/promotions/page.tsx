@@ -54,7 +54,7 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Promotions</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Featured slots and the services menu. Set a price to put one on sale; leave it empty and organisers see it as not on sale yet.

@@ -24,7 +24,7 @@ export function GrowthDeskSection({ desk }: { desk: GrowthDesk }) {
   return (
     <div data-section="growth-desk">
       <header className="mb-6">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth desk</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth desk</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Today, {dayWords(today)}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Against the growth plan, version {plan.version} set {dayWords(plan.set_on)}: {plan.mission}

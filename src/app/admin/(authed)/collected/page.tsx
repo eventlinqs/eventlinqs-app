@@ -177,7 +177,7 @@ export default async function AdminCollectedPage({ searchParams }: { searchParam
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Listings</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Listings</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Collected events</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           What the daily run found on the sources whose own terms allow it and could not settle on its own. Nothing here

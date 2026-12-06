@@ -145,11 +145,11 @@ export function VoidPayoutButton({ payoutId, status }: { payoutId: string; statu
         type="button"
         disabled={submitting}
         onClick={onVoid}
-        className="min-h-[36px] rounded-md border border-[var(--admin-line)] px-3 text-[11px] uppercase tracking-[0.16em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)] disabled:opacity-50"
+        className="min-h-[36px] rounded-md border border-[var(--admin-line)] px-3 text-xs uppercase tracking-[0.16em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)] disabled:opacity-50"
       >
         {submitting ? 'Voiding' : 'Void'}
       </button>
-      {error ? <span className="mt-1 text-[11px] text-red-800">{error}</span> : null}
+      {error ? <span className="mt-1 text-xs text-red-800">{error}</span> : null}
     </span>
   )
 }

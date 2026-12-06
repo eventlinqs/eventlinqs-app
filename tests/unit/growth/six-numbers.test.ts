@@ -91,8 +91,9 @@ describe('the six numbers', () => {
 })
 
 describe('where they are shown', () => {
-  test('/admin/today shows the six from the growth rows, and names a failed read instead of showing 0', () => {
-    const page = readFileSync(join(__dirname, '..', '..', '..', 'src', 'app', 'admin', '(authed)', 'today', 'page.tsx'), 'utf8').replace(/\r\n/g, '\n')
+  test('/admin/figures shows the six from the growth rows, and names a failed read instead of showing 0', () => {
+    // Moved whole from Today to Figures (EL ADMIN, 6 December 2026; Lawal, 5 December 2026, 20:53, section 3).
+    const page = readFileSync(join(__dirname, '..', '..', '..', 'src', 'app', 'admin', '(authed)', 'figures', 'page.tsx'), 'utf8').replace(/\r\n/g, '\n')
     expect(page).toContain('readGrowthWeek(now)')
     expect(page).toContain('data-section="six-numbers"')
     expect(page).toContain('growth.g.six.last.map')

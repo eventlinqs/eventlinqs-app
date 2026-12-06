@@ -43,7 +43,7 @@ function formatDate(iso: string): string {
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1 border-t border-[var(--admin-line)] py-3 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</span>
+      <span className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</span>
       <span className="text-sm text-[var(--admin-ink)]">{children}</span>
     </div>
   )
@@ -72,7 +72,7 @@ export default async function AdminDisputeDetailPage({
     return (
       <div>
         <header className="mb-8">
-          <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Disputes</p>
+          <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Disputes</p>
           <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Dispute</h1>
           <Link prefetch={false} href="/admin/disputes" className="mt-3 inline-block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)] hover:text-[var(--admin-ink)]">
             Back to disputes
@@ -93,13 +93,13 @@ export default async function AdminDisputeDetailPage({
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Disputes</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Disputes</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="font-display text-3xl font-bold tracking-tight">
             {formatMoneyDisplay(dispute.amountCents, dispute.currency)}
           </h1>
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${statusBadgeClass(dispute.status)}`}
+            className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${statusBadgeClass(dispute.status)}`}
           >
             {dispute.status.replace(/_/g, ' ')}
           </span>
@@ -134,19 +134,19 @@ export default async function AdminDisputeDetailPage({
               <dl className="mt-4 space-y-4 text-sm">
                 {dispute.evidence.productDescription ? (
                   <div>
-                    <dt className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Product description</dt>
+                    <dt className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Product description</dt>
                     <dd className="mt-1 whitespace-pre-wrap text-[var(--admin-ink)]">{dispute.evidence.productDescription}</dd>
                   </div>
                 ) : null}
                 {dispute.evidence.customerCommunication ? (
                   <div>
-                    <dt className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Customer communication</dt>
+                    <dt className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Customer communication</dt>
                     <dd className="mt-1 whitespace-pre-wrap text-[var(--admin-ink)]">{dispute.evidence.customerCommunication}</dd>
                   </div>
                 ) : null}
                 {dispute.evidence.uncategorizedText ? (
                   <div>
-                    <dt className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Additional notes</dt>
+                    <dt className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Additional notes</dt>
                     <dd className="mt-1 whitespace-pre-wrap text-[var(--admin-ink)]">{dispute.evidence.uncategorizedText}</dd>
                   </div>
                 ) : null}

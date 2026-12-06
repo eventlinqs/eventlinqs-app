@@ -22,9 +22,9 @@ const STATUS_DOT: Record<NonNullable<AdminStatTileProps['status']>, string> = {
  */
 export function AdminStatTile({ label, value, hint, status }: AdminStatTileProps) {
   return (
-    <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
+    <div data-card className="flex h-full flex-col rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</p>
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</p>
         {status ? (
           <span aria-hidden className={`mt-1.5 h-2 w-2 rounded-full ${STATUS_DOT[status]}`} />
         ) : null}

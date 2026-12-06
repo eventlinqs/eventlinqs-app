@@ -57,7 +57,7 @@ export function CampaignControls({
     <div className="mt-5 space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[16rem] flex-1">
-          <label htmlFor="campaign_nav" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+          <label htmlFor="campaign_nav" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
             Campaign
           </label>
           <select
@@ -78,7 +78,7 @@ export function CampaignControls({
           </select>
         </div>
         <div className="min-w-[10rem]">
-          <label htmlFor="channel_nav" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+          <label htmlFor="channel_nav" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
             Channel
           </label>
           <select

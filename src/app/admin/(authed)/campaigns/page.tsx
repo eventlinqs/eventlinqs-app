@@ -66,7 +66,7 @@ export default async function AdminCampaignsPage({ searchParams }: Props) {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Campaigns</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Who a campaign may reach, when each step opens, and the message exactly as it will arrive.

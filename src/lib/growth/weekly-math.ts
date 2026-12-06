@@ -190,6 +190,13 @@ export interface WeekFigures {
 /** Orders that count as sold, as the GMV screen counts them (src/lib/admin/analytics.ts). */
 export const SOLD = new Set(['confirmed', 'partially_refunded', 'refunded'])
 
+/**
+ * A paid order: sold, with a total above zero (isPaidOrder in src/lib/admin/analytics.ts, the one definition; section 11
+ * (e), tests/unit/admin/one-paid-order.test.ts). A free registration is sold and never a paid order, so the growth week's
+ * paid orders and the six numbers' paid tickets count the same orders.
+ */
+export const isPaid = (o: Pick<OrderRow, 'status' | 'totalCents'>): boolean => SOLD.has(o.status) && o.totalCents > 0
+
 export function figuresFor(rows: Rows, w: Week): WeekFigures {
   const real = rows.listings.filter((l) => !l.isSeed)
   const live = real.filter((l) => l.status === 'published' && l.publishedAt !== null && l.publishedAt < w.to && l.startDate >= w.to).length
@@ -203,7 +210,7 @@ export function figuresFor(rows: Rows, w: Week): WeekFigures {
   const demand = rows.demand.filter((d) => inWeek(d.at, w))
   const count = (a: DemandRow['action']) => demand.filter((d) => d.action === a).length
 
-  const sold = rows.orders.filter((o) => SOLD.has(o.status))
+  const sold = rows.orders.filter(isPaid)
   const weekOrders = sold.filter((o) => inWeek(o.createdAt, w))
   const orderValueCents = weekOrders.reduce((n, o) => n + o.totalCents, 0)
   const feeRevenueCents = weekOrders.reduce((n, o) => n + o.platformFeeCents, 0)

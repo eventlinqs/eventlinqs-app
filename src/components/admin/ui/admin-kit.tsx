@@ -13,7 +13,7 @@ export function PageHeader({ eyebrow, title, description, action }: { eyebrow: s
   return (
     <header className="mb-8 flex flex-col gap-4 border-b border-[var(--admin-line)] pb-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <p className="font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--brand-accent-strong)]">{eyebrow}</p>
+        <p className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand-accent-strong)]">{eyebrow}</p>
         <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-[var(--admin-ink)] sm:text-3xl">{title}</h1>
         {description ? <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--admin-soft)]">{description}</p> : null}
       </div>
@@ -52,7 +52,7 @@ export function StatusChip({ tone, children }: { tone: ChipTone; children: React
 export function StatCard({ label, value, sub, progress }: { label: string; value: ReactNode; sub?: ReactNode; progress?: number | null }) {
   const pct = typeof progress === 'number' && Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : null
   return (
-    <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
+    <div data-card className="flex h-full flex-col rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
       <p className="text-xs font-medium text-[var(--admin-muted)]">{label}</p>
       <p className="mt-2 font-display text-3xl font-bold tracking-tight text-[var(--admin-ink)]">{value}</p>
       {pct !== null ? (
@@ -78,6 +78,85 @@ export function Panel({ title, count, aside, children }: { title: string; count?
       </div>
       <div className="p-5">{children}</div>
     </section>
+  )
+}
+
+/**
+ * Stripe's home is analytics and alerts while reports hold the exact figures, read 6 December 2026 at
+ * https://docs.stripe.com/dashboard/basics and https://support.stripe.com/questions/dashboard-home-charts-overview,
+ * quoted in START-16OCT/EL-ADMIN-REDESIGN/research-6dec.md.
+ * ONE SUMMARY CARD THAT LINKS DOWN (Lawal's order of 5 December 2026, section 5: "summary first, detail on demand").
+ * A grid of these is always even: each card fills its row's height (h-full in a stretched grid row), so a label that
+ * wraps never leaves its neighbours short (the PM's 15:58 read: health cards of 98 and 114 px in one row).
+ */
+export function SummaryCard({
+  label,
+  value,
+  sub,
+  href,
+  linkLabel = 'Open',
+  tone,
+}: {
+  label: string
+  value: ReactNode
+  sub?: ReactNode
+  href?: string | null
+  linkLabel?: string
+  tone?: ChipTone
+}) {
+  return (
+    <div data-card className="flex h-full flex-col rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--admin-muted)]">{label}</p>
+        {tone ? <span aria-hidden className={`mt-1 h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`} /> : null}
+      </div>
+      <p className="mt-2 font-display text-2xl font-bold tracking-tight text-[var(--admin-ink)]">{value}</p>
+      {sub ? <p className="mt-1 text-xs leading-snug text-[var(--admin-muted)]">{sub}</p> : null}
+      {href ? (
+        <a
+          href={href}
+          className="mt-auto inline-flex min-h-[40px] items-end pt-2 text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]"
+        >
+          {linkLabel}
+          <span aria-hidden className="ml-1">→</span>
+        </a>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * A section of a page: its heading, an optional line under it and an optional link to the full page, then its body.
+ * It sets no outer margin (the page's own stack spaces its sections), and its body stretches, so two sections side by
+ * side start on one line and their cards end on one line.
+ */
+export function Section({ title, note, href, linkLabel = 'View all', children }: { title: string; note?: ReactNode; href?: string; linkLabel?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex min-w-0 flex-col">
+      <div className="mb-3">
+        <div className="flex min-h-[40px] items-center justify-between gap-3">
+          <h2 className="min-w-0 font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">{title}</h2>
+          {href ? (
+            <a href={href} className="inline-flex min-h-[40px] shrink-0 items-center text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline">
+              {linkLabel}
+              <span aria-hidden className="ml-1">→</span>
+            </a>
+          ) : null}
+        </div>
+        {note ? <p className="text-sm text-[var(--admin-muted)]">{note}</p> : null}
+      </div>
+      <div className="flex flex-1 flex-col *:flex-1">{children}</div>
+    </section>
+  )
+}
+
+/** The one empty state: what is not there, in words, and where to go instead. */
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div data-empty className="rounded-xl border border-dashed border-[var(--admin-line)] bg-[var(--admin-paper)] px-5 py-8 text-center">
+      <p className="font-display text-sm font-semibold text-[var(--admin-ink)]">{title}</p>
+      {children ? <div className="mx-auto mt-1 max-w-xl text-sm text-[var(--admin-muted)]">{children}</div> : null}
+    </div>
   )
 }
 

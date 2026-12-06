@@ -49,7 +49,7 @@ function AlertCard({ label, count, description, href }: Alert) {
       className="block rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5 outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]"
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</p>
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{label}</p>
         <span
           aria-hidden
           className={`mt-1.5 h-2 w-2 rounded-full ${unreachable ? 'bg-rose-500' : needsAttention ? 'bg-amber-400' : 'bg-emerald-400'}`}
@@ -110,7 +110,7 @@ export default async function AdminNotificationsPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations inbox</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations inbox</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Notifications</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           {totalOpen > 0
@@ -178,7 +178,7 @@ export default async function AdminNotificationsPage() {
                   }`}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">
+                    <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">
                       {KIND_LABEL[row.kind]}
                     </p>
                     <p className="text-xs text-[var(--admin-muted)]">{formatMoment(row.occurred_at)}</p>

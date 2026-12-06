@@ -63,7 +63,7 @@ export default async function AdminDisputesPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Disputes</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Chargebacks raised against the platform appear here. Respond with evidence before the due date,
@@ -117,7 +117,7 @@ export default async function AdminDisputesPage() {
                         <td className={ADMIN_CELL}>
                           <span className={ADMIN_CELL_LABEL}>Status</span>
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${statusBadgeClass(d.status)}`}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${statusBadgeClass(d.status)}`}
                           >
                             {d.status.replace(/_/g, ' ')}
                           </span>
@@ -127,8 +127,8 @@ export default async function AdminDisputesPage() {
                           {d.dueBy ? (
                             <>
                               {formatDueDate(d.dueBy)}
-                              {pastDue ? <span className="ml-2 text-[11px] uppercase tracking-[0.16em]">past due</span> : null}
-                              {dueSoon ? <span className="ml-2 text-[11px] uppercase tracking-[0.16em]">due soon</span> : null}
+                              {pastDue ? <span className="ml-2 text-xs uppercase tracking-[0.16em]">past due</span> : null}
+                              {dueSoon ? <span className="ml-2 text-xs uppercase tracking-[0.16em]">due soon</span> : null}
                             </>
                           ) : (
                             <span className="text-[var(--admin-muted)]">-</span>

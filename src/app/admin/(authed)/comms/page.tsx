@@ -75,7 +75,7 @@ export default async function AdminCommsCentrePage({ searchParams }: { searchPar
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Today</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Today</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Growth and Communications Centre</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Every message EventLinqs sends, in its one category, counted from the database. Read {formatPlatformDateTime(centre.readAt)}.
@@ -176,7 +176,7 @@ export default async function AdminCommsCentrePage({ searchParams }: { searchPar
                 const v = s.figures[f.key]
                 return (
                   <div key={f.key} data-figure={f.key} className="min-w-0">
-                    <dt className="text-[11px] uppercase tracking-[0.14em] text-[var(--admin-muted)]">{f.label}</dt>
+                    <dt className="text-xs uppercase tracking-[0.14em] text-[var(--admin-muted)]">{f.label}</dt>
                     <dd className={v === null ? 'mt-1 text-sm text-[var(--admin-muted)]' : 'mt-1 font-display text-2xl font-semibold text-[var(--admin-ink)]'}>
                       {v === null ? f.none : v.toLocaleString('en-AU')}
                     </dd>

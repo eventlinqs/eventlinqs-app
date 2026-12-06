@@ -61,12 +61,12 @@ export default async function OrganiserRecordPage({ params }: { params: Promise<
       </p>
 
       <section aria-label="Next action" className="mt-5 rounded-xl border border-[var(--admin-line)] p-4">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Next action</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Next action</h2>
         <p className="mt-1 font-display text-base">{r.nextAction}</p>
       </section>
 
       <section aria-label="Pending" className="mt-5">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Pending ({r.pending.length})</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Pending ({r.pending.length})</h2>
         {r.pending.length === 0 ? (
           <p className="mt-1 font-display text-sm text-[var(--admin-soft)]">Nothing is waiting on this record.</p>
         ) : (
@@ -82,7 +82,7 @@ export default async function OrganiserRecordPage({ params }: { params: Promise<
       </section>
 
       <section aria-label="Contacts" className="mt-5">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Contacts ({s.contacts.length})</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Contacts ({s.contacts.length})</h2>
         <ul className="mt-2 space-y-2">
           {s.contacts.map((c) => (
             <li key={c.id} className="font-display text-sm">
@@ -95,14 +95,14 @@ export default async function OrganiserRecordPage({ params }: { params: Promise<
       </section>
 
       <section aria-label="Ticketing" className="mt-5">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Ticketing on EventLinqs</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Ticketing on EventLinqs</h2>
         <p className="mt-1 font-display text-sm">
           {s.ticketing.ticketingActivated ? 'A night ahead is on sale on EventLinqs.' : 'No night ahead is on sale on EventLinqs.'} {s.ticketing.paidOrders} paid order{s.ticketing.paidOrders === 1 ? '' : 's'}.
         </p>
       </section>
 
       <section aria-label="Nights" className="mt-5">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Nights ({s.nights.length})</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Nights ({s.nights.length})</h2>
         <ul className="mt-2 space-y-1">
           {s.nights.slice(0, 12).map((n) => (
             <li key={n.id} className="font-display text-sm">
@@ -113,7 +113,7 @@ export default async function OrganiserRecordPage({ params }: { params: Promise<
       </section>
 
       <section aria-label="History" className="mt-5 pb-10">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Everything that happened ({r.lines.length})</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Everything that happened ({r.lines.length})</h2>
         <ol className="mt-2 space-y-2 border-l border-[var(--admin-line)] pl-3">
           {r.lines.map((l, i) => (
             <li key={i} className="font-display text-sm">

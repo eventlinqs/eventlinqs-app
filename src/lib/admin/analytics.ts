@@ -16,6 +16,15 @@ import { readEveryRow } from '@/lib/supabase/read-every-row'
 export const ANALYTICS_CURRENCY = 'AUD'
 const GMV_STATUSES = new Set(['confirmed', 'partially_refunded', 'refunded'])
 
+/**
+ * ONE PAID ORDER (section 11 (e) of the master order; tests/unit/admin/one-paid-order.test.ts): a sold order (confirmed,
+ * partly refunded or refunded) with a total above zero. A free registration is sold but not paid. Every owner count of
+ * paid orders uses this, and each read leaves out test orders (orders.is_test) and other currencies.
+ */
+export function isPaidOrder(o: { status: string; total_cents: number }): boolean {
+  return GMV_STATUSES.has(o.status) && Number(o.total_cents ?? 0) > 0
+}
+
 export interface GmvOrderRow {
   total_cents: number
   platform_fee_cents: number
@@ -42,7 +51,7 @@ export function aggregateGmv(
     if (!GMV_STATUSES.has(o.status)) continue
     grossGmvCents += Number(o.total_cents ?? 0)
     platformRevenueCents += Number(o.platform_fee_cents ?? 0)
-    paidOrders += 1
+    if (isPaidOrder(o)) paidOrders += 1
   }
   const refundedCents = refunds
     .filter(r => r.status === 'completed')

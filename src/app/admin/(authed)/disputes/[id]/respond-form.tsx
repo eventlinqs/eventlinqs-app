@@ -79,7 +79,7 @@ export function DisputeRespondForm({
 
   const fieldClass =
     'mt-1.5 w-full rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-3 py-2 text-sm text-[var(--admin-ink)] outline-none focus:border-[var(--brand-accent)] focus:ring-2 focus:ring-[var(--brand-accent)]'
-  const labelClass = 'block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]'
+  const labelClass = 'block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]'
 
   return (
     <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-6">

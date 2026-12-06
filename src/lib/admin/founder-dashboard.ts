@@ -3,7 +3,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PUBLIC_EVENT_MATCH } from '@/lib/events/public-visibility'
 import { listingWindowOrPredicate } from '@/lib/events/listing-window'
-import { countFrom, inventoryFigures } from './founder-dashboard-math'
+import { countFrom, inventoryFigures, pieceCounts } from './founder-dashboard-math'
 import { readSupplyScorecard } from '@/lib/growth/supply-scorecard'
 import { readOrganiserFunnel } from '@/lib/growth/organiser-funnel'
 import { readGrowthWeek } from '@/lib/growth/weekly'
@@ -23,6 +23,8 @@ import { googleSpendFigure, spendReadFrom } from '@/lib/google/spend-guard-math'
 import { economicsFigures, kitsSentAndUsed, type Cadence, type DashboardFigure, type DashboardSection, type FigureKind } from './founder-dashboard-math'
 import { refundedOf } from '@/lib/growth/weekly-math'
 import { campaignReadyFigure, venuePhotoFigure } from './control-centre-complete'
+import { readCampaign } from '@/lib/social/store'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { readEligibility } from '@/lib/campaigns/eligibility-read'
 
 /**
@@ -145,25 +147,10 @@ export async function readFounderDashboard(now: Date = new Date()): Promise<Dash
   const marketingRead = firstReads.then(([, , , , , , , , , , , , , , campaign]) => settle(async () => {
     if (!campaign.ok) throw new Error(campaign.note)
     if (campaign.value === null) return null
-    const { data: pieces, error } = await admin.from('social_pieces').select('id, kind').eq('campaign_id', campaign.value).limit(500)
-    if (error) throw new Error(error.message)
-    const ids = (pieces ?? []).map((p) => p.id)
-    if (ids.length === 0) return { pieces: 0, toApprove: 0, scheduled: 0, held: 0, posted: 0, kits: 0 }
-    const [{ data: approvals, error: aErr }, { data: schedules, error: sErr }, { data: postings, error: pErr }] = await Promise.all([
-      admin.from('social_piece_approvals').select('piece_id').in('piece_id', ids).limit(ids.length * 10),
-      admin.from('social_piece_schedules').select('piece_id, state').in('piece_id', ids).limit(ids.length * 10),
-      admin.from('social_piece_postings').select('piece_id').in('piece_id', ids).neq('post_url', 'sent').limit(ids.length * 10),
-    ])
-    if (aErr || sErr || pErr) throw new Error((aErr ?? sErr ?? pErr)?.message ?? 'unknown')
-    const approved = new Set((approvals ?? []).map((a) => a.piece_id))
-    return {
-      pieces: ids.length,
-      toApprove: ids.filter((id) => !approved.has(id)).length,
-      scheduled: (schedules ?? []).filter((s) => s.state === 'scheduled').length,
-      held: (schedules ?? []).filter((s) => s.state === 'held').length,
-      posted: new Set((postings ?? []).map((p) => p.piece_id)).size,
-      kits: (pieces ?? []).filter((p) => p.kind === 'partner_kit').length,
-    }
+    // The social store's own state, the one the decisions queue reads, so a post waits on every page or on none
+    // (pieceCounts, ./founder-dashboard-math.ts; section 11 (e)).
+    const week = await readCampaign(admin as unknown as SupabaseClient, now)
+    return week === null ? null : pieceCounts(week.pieces)
   }))
 
   // Partner kits sent in the credit window, and the real taps on each kit's own link since (the blueprint's 4D).

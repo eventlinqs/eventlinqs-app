@@ -4,6 +4,9 @@ import { cardState, nextRun, threeNumbers, type CardState, type ThreeNumbers } f
 import { SCHEDULES, type Schedule } from './automation-schedules'
 import { agrees, countOf } from '@/lib/text/plural'
 import { LETTER_WAITS, PHOTO_WAITS } from './what-waits'
+import { pieceCounts } from './founder-dashboard-math'
+import { readCampaign } from '@/lib/social/store'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
  * THE AUTOMATION DASHBOARD'S READS (Lawal's 13:41 of 15 November 2026, relayed by the PM at 13:55; the map is
@@ -150,20 +153,22 @@ export async function readAutomation(now: Date = new Date()): Promise<{ numbers:
       },
       now,
       async () => {
-        const [{ data: flag, error: flagError }, { data: last, error: lastError }, planned, approved, posted] = await Promise.all([
+        const [{ data: flag, error: flagError }, { data: last, error: lastError }, campaign, approved, posted] = await Promise.all([
           db.from('feature_flags').select('enabled').eq('flag', 'social_auto_publish').maybeSingle(),
           db.from('audit_log').select('created_at, action').like('action', 'system.social.%').order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          counted('social_pieces', db.from('social_pieces').select('id', { count: 'exact', head: true }).gte('planned_at', week)),
+          // This week's pieces in the social store's own state, the one the decisions queue reads (section 11 (e)).
+          readCampaign(db as unknown as SupabaseClient, now),
           counted('social_piece_approvals', db.from('social_piece_approvals').select('id', { count: 'exact', head: true }).gte('approved_at', week)),
           counted('social_piece_postings', db.from('social_piece_postings').select('id', { count: 'exact', head: true }).gte('posted_at', week).neq('post_url', 'sent')),
         ])
         if (flagError) throw new Error(`feature_flags: ${flagError.message}`)
         if (lastError) throw new Error(`audit_log: ${lastError.message}`)
         const lastRow = last as { created_at: string; action: string } | null
-        const waiting = Math.max(planned - approved, 0)
+        const pieces = pieceCounts(campaign?.pieces ?? [])
+        const waiting = pieces.toApprove
         return {
           lastRun: lastRow ? { at: lastRow.created_at, what: lastRow.action === 'system.social.plan' ? 'planned the week' : 'published or held a piece' } : null,
-          queue: [{ label: 'Pieces planned this week', value: planned }, { label: 'Waiting for approval', value: waiting }],
+          queue: [{ label: "This week's pieces", value: pieces.pieces }, { label: 'Waiting for approval', value: waiting }],
           results: [{ label: 'Approved this week', value: approved }, { label: 'Posted this week', value: posted }],
           switch: { kind: 'flag', flag: 'social_auto_publish', on: Boolean((flag as { enabled: boolean } | null)?.enabled) },
           waitsFor: waiting > 0 ? `${countOf(waiting, 'piece')} ${agrees(waiting, 'waits', 'wait')} for approval` : null,
@@ -177,7 +182,7 @@ export async function readAutomation(now: Date = new Date()): Promise<{ numbers:
         title: 'First letters to organisers',
         does: "Drafts the day's twenty first letters from verified rows and holds each for your approval of its exact words; an approved letter is queued in its play, and the sender sends it from the EventLinqs hello mailbox inside business hours, after the gateway's rules and its consent basis.",
         schedules: [SCHEDULES.outreachRun],
-        link: { href: '/admin/today', label: 'Open today' },
+        link: { href: '/admin/decisions', label: 'Open decisions' },
         approvalNoun: 'letter',
       },
       now,
@@ -214,7 +219,7 @@ export async function readAutomation(now: Date = new Date()): Promise<{ numbers:
         title: 'Follow ups',
         does: 'On day 4 and day 10 after a first letter is sent, drafts the follow up in its thread, held for your approval; any reply, unsubscribe or bounce stops it.',
         schedules: [SCHEDULES.outreachRun],
-        link: { href: '/admin/today', label: 'Open today' },
+        link: { href: '/admin/decisions', label: 'Open decisions' },
         approvalNoun: 'follow up',
       },
       now,
@@ -241,7 +246,7 @@ export async function readAutomation(now: Date = new Date()): Promise<{ numbers:
         title: 'Replies from organisers',
         does: 'Reads the inbox, acts on a clear stop, unsubscribe, yes or stored question by its approved answer, and leaves anything unclear for a person.',
         schedules: [SCHEDULES.outreachRun],
-        link: { href: '/admin/today', label: 'Open today' },
+        link: { href: '/admin/decisions', label: 'Open decisions' },
       },
       now,
       async () => {

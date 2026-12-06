@@ -32,7 +32,7 @@ export default async function AdminDashboardPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">
           Today
         </p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
@@ -126,7 +126,7 @@ function TileLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link prefetch={false}
       href={href}
-      className="block rounded-xl outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]"
+      className="block h-full rounded-xl outline-none transition hover:bg-[var(--admin-tint-strong)] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)]"
     >
       {children}
     </Link>

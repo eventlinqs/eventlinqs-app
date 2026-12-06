@@ -1,4 +1,4 @@
-import { feeGivenBack, figuresFor, type Rows, type Week } from './weekly-math'
+import { feeGivenBack, figuresFor, isPaid, type Rows, type Week } from './weekly-math'
 
 /**
  * THE SIX NUMBERS, WEEK ON WEEK (the PM's order 3 of 11 November 2026, addition 13, on Lawal's locked direction of
@@ -9,10 +9,9 @@ import { feeGivenBack, figuresFor, type Rows, type Week } from './weekly-math'
  *
  * REVENUE TRUTH (Lawal's standing directive 2): gross ticket sales are not EventLinqs revenue, a press out to another
  * seller is not a sale, and contribution is reported as kept, never as sold. A paid order is a sold order (confirmed,
- * partly refunded or refunded, as the GMV screen counts it) with a total above zero; a free registration is not one.
+ * partly refunded or refunded, as the GMV screen counts it) with a total above zero; a free registration is not one
+ * (isPaid, ./weekly-math.ts, the one definition).
  */
-
-const SOLD = new Set(['confirmed', 'partially_refunded', 'refunded'])
 
 export type Basis = 'real' | 'estimated'
 
@@ -31,7 +30,7 @@ const money = (cents: number): string => `${cents < 0 ? '-' : ''}A$${(Math.abs(c
 
 /** The six numbers for one week, counted from the growth page's rows. Pure. */
 export function sixNumbersFor(rows: Rows, w: Week): readonly SixFigure[] {
-  const paid = rows.orders.filter((o) => SOLD.has(o.status) && o.totalCents > 0)
+  const paid = rows.orders.filter(isPaid)
   const paidInWeek = paid.filter((o) => inWeek(o.createdAt, w))
   const paidBefore = paid.filter((o) => o.createdAt < w.from)
 
