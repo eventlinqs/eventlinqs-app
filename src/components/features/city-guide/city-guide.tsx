@@ -507,7 +507,7 @@ export function CityGuide({
               </label>
             ) : null}
             <div className="flex flex-col gap-1 font-display text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Price
+              Price{' '}
               <div className="flex gap-2" role="group" aria-label="Price">
                 {PRICES.map((p) => (
                   <button key={p.key} type="button" aria-pressed={price === p.key} onClick={() => setPrice(p.key)} className={chip(price === p.key)}>
