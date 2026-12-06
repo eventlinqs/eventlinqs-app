@@ -7,8 +7,9 @@ import { firstLetterBlocked } from '@/lib/outreach/one-first-letter'
  * THE GAP IS A MINIMUM, NEVER AN AUTHORISATION (Lawal's 23:55 of 5 December 2026, through the PM's 00:00 of 6 December,
  * item 2; the ruling and both its sources are quoted in src/lib/outreach/contact-policy.ts beside CONTACT_GAP_SOURCE).
  * Both ways: inside the gap a second unsolicited first letter of any purpose, to any of the organiser's addresses, is held
- * (the minimum); after it, the frequency hold alone lifts and every other refusal still stands, however many days have
- * passed (never an authorisation).
+ * (the minimum); after it, the frequency hold alone lifted and every other refusal still stood, however many days had
+ * passed (never an authorisation). Since Lawal's 15:37 of 6 December 2026 ("The 30-day interval is not automatic permission to contact an organiser again") nothing lifts for a first letter: an organiser already written to is held by the one
+ * contact rule, never by waiting (one-contact-never-re-lettered.test.ts).
  */
 
 const NOW = new Date('2026-12-07T19:00:00Z') // Tuesday 8 December 2026, 06:00 in Melbourne
@@ -33,24 +34,30 @@ const acq = (over: Partial<PolicyCandidate> = {}): PolicyCandidate => ({ contact
 // The earlier unsolicited letter: a permission request to events@, never answered.
 const perm = (sentAt: string) => ({ id: `perm-${sentAt}`, contactId: 'c2', purpose: 'cadence', step: 1, category: 'PERM', state: 'sent', sentAt, scheduledFor: sentAt })
 
-describe('the gap is a minimum: inside it a second unsolicited first letter is held', () => {
-  it('any purpose, any of their addresses, at draft and again at send, until the full gap has passed', () => {
-    const sentAt = ago(CONTACT_GAP_DAYS - 0.01)
-    const h = history({ touches: [perm(sentAt)] })
-    const until = new Date(Date.parse(sentAt) + CONTACT_GAP_DAYS * DAY).toISOString()
-    expect(contactDecision(acq(), h, NOW)).toMatchObject({ state: 'held', rule: 'gap', nextEligibleAt: until })
-    expect(contactDecision(acq({ moment: 'send' }), h, NOW)).toMatchObject({ state: 'held', rule: 'gap', nextEligibleAt: until })
-    // The same address, the same purpose as the first: still one letter per gap.
-    expect(contactDecision(acq({ contactId: 'c2' }), h, NOW)).toMatchObject({ state: 'held', rule: 'gap' })
+describe('the gap is a minimum: a second unsolicited first letter is held inside it, and after it', () => {
+  it('any purpose, any of their addresses, at draft and again at send, inside the gap and after it', () => {
+    for (const days of [CONTACT_GAP_DAYS - 0.01, CONTACT_GAP_DAYS + 0.01]) {
+      const h = history({ touches: [perm(ago(days))] })
+      expect(contactDecision(acq(), h, NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+      expect(contactDecision(acq({ moment: 'send' }), h, NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+      // The same address, the same purpose as the first: still one letter.
+      expect(contactDecision(acq({ contactId: 'c2' }), h, NOW)).toMatchObject({ state: 'held', rule: 'contacted' })
+    }
   })
 
-  it('raised to 45 when a reply or opt out has named frequency: day 31 is still inside it', () => {
-    const h = history({ touches: [perm(ago(31))], gapDays: CONTACT_GAP_DAYS_RAISED })
-    expect(contactDecision(acq(), h, NOW)).toMatchObject({ state: 'held', rule: 'gap' })
+  it('the gap in force, 30 or 45, changes nothing for a first letter: day 31 and day 46 are held alike', () => {
+    for (const days of [31, CONTACT_GAP_DAYS_RAISED + 1]) {
+      const h = history({ touches: [perm(ago(days))], gapDays: CONTACT_GAP_DAYS_RAISED })
+      expect(contactDecision(acq(), h, NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+    }
   })
 
-  it('after the gap the frequency hold lifts (the 23 November order: "after the gap allowed") when nothing else refuses', () => {
-    expect(contactDecision(acq(), history({ touches: [perm(ago(CONTACT_GAP_DAYS + 0.01))] }), NOW)).toEqual({ state: 'allowed' })
+  // SUPERSEDED: the 23 November order's "after the gap allowed" answered allowed here until Lawal's 15:37 of 6 December
+  // 2026: "The 30-day interval is not automatic permission to contact an organiser again".
+  it('after the gap nothing lifts: thirty days passing is never permission (Lawal, 15:37 of 6 December 2026)', () => {
+    expect(contactDecision(acq(), history({ touches: [perm(ago(CONTACT_GAP_DAYS + 0.01))] }), NOW)).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+    // An organiser never written to is the open way: the discovery of new organisers goes on.
+    expect(contactDecision(acq(), history(), NOW)).toEqual({ state: 'allowed' })
   })
 })
 
@@ -78,14 +85,13 @@ describe('the gap is never an authorisation: after it every other refusal stands
     })
   }
 
-  it('nextEligibleAt is a moment to decide again from the start, never a permission: a stop that came meanwhile holds at that moment', () => {
+  it("a first letter's hold names no moment to wait for; a stop that comes meanwhile holds by its own rule, first", () => {
     const sentAt = ago(10)
     const held = contactDecision(acq(), history({ touches: [perm(sentAt)] }), NOW)
-    expect(held).toMatchObject({ state: 'held', rule: 'gap' })
-    const then = new Date(held.state === 'held' && held.nextEligibleAt ? held.nextEligibleAt : 0)
-    expect(then.getTime()).toBe(Date.parse(sentAt) + CONTACT_GAP_DAYS * DAY)
+    expect(held).toMatchObject({ state: 'held', rule: 'contacted', nextEligibleAt: null })
+    const later = new Date(Date.parse(sentAt) + CONTACT_GAP_DAYS * DAY)
     const meanwhile = history({ touches: [perm(sentAt)], replies: [{ contactId: 'c2', outcome: 'stop', receivedAt: ago(5) }] })
-    expect(contactDecision(acq({ moment: 'send' }), meanwhile, then)).toMatchObject({ state: 'held', rule: 'opted out' })
+    expect(contactDecision(acq({ moment: 'send' }), meanwhile, later)).toMatchObject({ state: 'held', rule: 'opted out' })
   })
 
   it('no workflow sends on nextEligibleAt: each one that reads a policy hold records it, and the sender voids the letter it holds', () => {
