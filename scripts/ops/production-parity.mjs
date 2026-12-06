@@ -16,7 +16,9 @@
  *   1. SCHEMA PARITY. Every migration in supabase/migrations must be applied on
  *      the production project. A migration the tree carries and production has
  *      not applied is a production build that will be refused, so it is a FAIL
- *      here, naming the files and the founder's command. The applied list comes
+ *      here, naming the files; before the push, a migration this branch adds over
+ *      origin/main is NOT JUDGED HERE, since CI's parity judges it after the
+ *      pipeline applies it (judgePendingMigrations). The applied list comes
  *      from the Supabase Management API with SUPABASE_ACCESS_TOKEN (the same
  *      call scripts/ci/types-drift-guard.mjs makes; locally the pre-push gate
  *      hands the CLI's stored token to this process, never printing it).
@@ -59,11 +61,13 @@
  * protection on main requires (scripts/guards/branch-protection-required.mjs
  * holds that).
  */
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ENV_MANIFEST, policyFor, shapeFor } from '../../src/lib/env/manifest.mjs'
 import { checkShape, fingerprint } from '../../src/lib/env/manifest-checks.mjs'
+import { gitEnv } from '../lib/git-env.mjs'
 import { resolveVercelToken } from '../lib/vercel-login.mjs'
 import { declareWork } from '../lib/work-report.mjs'
 
@@ -74,7 +78,7 @@ const ROOT = join(HERE, '..', '..')
 const TAG = '[production-parity]'
 
 /** What this run did and found, for the claim contract (scripts/lib/work-report.mjs). */
-const tally = { migrations: 0, pending: 0, records: 0, faults: 0, envSkipped: null, grantChecks: 0, grantFaults: 0 }
+const tally = { migrations: 0, pending: 0, notJudgedHere: 0, records: 0, faults: 0, envSkipped: null, grantChecks: 0, grantFaults: 0 }
 /** What production has applied, read once by the schema half and reused by the grants half. */
 let appliedOnProduction = null
 
@@ -88,6 +92,52 @@ export function computePendingMigrations(repoFiles, appliedVersions) {
     .sort()
     .map((file) => ({ file, version: (file.match(/^(\d+)/) || [])[1] || null }))
     .filter((m) => m.version && !appliedVersions.has(m.version))
+}
+
+/**
+ * WHO JUDGES A PENDING MIGRATION (EL COMPLETION, 5 December 2026; lessons register row 42). Since the founder's ruling of
+ * 19 November 2026 the pipeline applies every migration: CI's `migrate production` job runs when a pull request is
+ * ready, TEST first, and the `production parity` job waits for it (needs: migrate). So before the push a migration this
+ * branch adds over origin/main is, rightly, not yet on production, and the local gate refused every car that carried
+ * one (the security release of 5 December, 11:20). It is NOT JUDGED HERE: CI judges it after the pipeline has run, and
+ * main requires that check. Everything else stays a FAIL: every pending migration in CI, a pending migration origin/main
+ * already carries (main is ahead of production), and every pending migration when origin/main's list or CI's order
+ * cannot be read (fail closed). Pure.
+ *
+ * @param {{ file: string, version: string }[]} pending  computePendingMigrations' result
+ * @param {{ inCi: boolean, onMain: Set<string> | null, ciJudgesAfterMigrate: boolean }} where
+ *   onMain: the migration file names origin/main carries, null when they could not be read
+ */
+export function judgePendingMigrations(pending, where) {
+  if (where.inCi) return { failing: [...pending], notJudgedHere: [], why: 'in CI, after the pipeline\'s migrate production job' }
+  if (!where.ciJudgesAfterMigrate) {
+    return { failing: [...pending], notJudgedHere: [], why: "CI's production parity no longer waits for the pipeline's migrations (ci.yml), so this step judges every one" }
+  }
+  if (where.onMain === null || where.onMain.size === 0) {
+    return { failing: [...pending], notJudgedHere: [], why: "origin/main's migrations could not be read, so none is taken as this branch's own" }
+  }
+  const onMain = where.onMain
+  return {
+    failing: pending.filter((p) => onMain.has(p.file)),
+    notJudgedHere: pending.filter((p) => !onMain.has(p.file)),
+    why: 'origin/main already carries them, so main is ahead of production',
+  }
+}
+
+/** Whether ci.yml's production parity job still waits for the pipeline's migrations. Read on every run. Pure. */
+export function ciParityWaitsForMigrate(ciYaml) {
+  const at = ciYaml.search(/^ {2}production-parity:\s*$/m)
+  if (at < 0) return false
+  const block = ciYaml.slice(at).split(/\n(?= {2}[a-z][\w-]*:\s*$)/m)[0]
+  return /^ {4}needs:\s*(migrate|\[[^\]]*\bmigrate\b[^\]]*\])\s*$/m.test(block)
+}
+
+/** The migration file names origin/main carries, and its short SHA; null names when git cannot read them. */
+function migrationsOnMain() {
+  const ls = spawnSync('git', ['ls-tree', '--name-only', 'origin/main', '--', 'supabase/migrations/'], { cwd: ROOT, encoding: 'utf8', env: gitEnv() })
+  const head = spawnSync('git', ['rev-parse', '--short', 'origin/main'], { cwd: ROOT, encoding: 'utf8', env: gitEnv() })
+  if (ls.error || ls.status !== 0 || head.status !== 0) return { names: null, sha: null }
+  return { names: new Set(ls.stdout.split(/\r?\n/).filter(Boolean).map((p) => p.split('/').pop())), sha: head.stdout.trim() }
 }
 
 /**
@@ -222,14 +272,23 @@ async function schemaParity() {
     say('schema: PASS - production carries every migration this tree needs')
     return true
   }
-  fail(`FAIL schema: production ${project} is BEHIND this tree by ${pending.length} migration(s). A production build of this tree would be refused by the schema guards, exactly as main was on 6 September 2026:`)
-  for (const p of pending) fail(`    ${p.file}`)
-  fail('  Applying a migration to production is the founder\'s step (CLAUDE.md, Verification and gates, Migrations). One command, in PowerShell from THIS folder:')
-  fail(`    cd ${resolve(ROOT)}; npm run migrate:production -- --expect ${pending.map((p) => p.file).join(',')}`)
-  fail('  It prints where it runs, refuses unless exactly these files are pending (the founder step law, 12 November 2026), asks for the')
-  fail('  production ref typed back, hands over the CLI\'s own prompts, proves the result and rests the CLI on TEST')
-  fail('  (scripts/ops/apply-production-migrations.mjs; add `-- --dry-run` to list only). The window that hands this to Lawal reads it back first.')
-  fail('  Until then this tree cannot reach production, so it does not reach main.')
+  const inCi = process.env.GITHUB_ACTIONS === 'true'
+  const main = inCi ? { names: null, sha: null } : migrationsOnMain()
+  const ciYml = join(ROOT, '.github', 'workflows', 'ci.yml')
+  const ciJudgesAfterMigrate = existsSync(ciYml) && ciParityWaitsForMigrate(readFileSync(ciYml, 'utf8'))
+  const { failing, notJudgedHere, why } = judgePendingMigrations(pending, { inCi, onMain: main.names, ciJudgesAfterMigrate })
+  tally.notJudgedHere = notJudgedHere.length
+  if (notJudgedHere.length > 0) {
+    say(`schema: NOT JUDGED HERE - ${notJudgedHere.length} migration(s) this branch adds over origin/main (${main.sha}), not yet on production, as expected before the pull request is ready:`)
+    for (const p of notJudgedHere) say(`    ${p.file}`)
+    say("  The pipeline's migrate production job applies them when the pull request is ready (TEST first, then production), and CI's")
+    say("  production parity, which waits for it and which main requires, judges them before any merge (.github/workflows/ci.yml).")
+  }
+  if (failing.length === 0) return true
+  fail(`FAIL schema: production ${project} is BEHIND this tree by ${failing.length} migration(s) (${why}). A production build of this tree would be refused by the schema guards, exactly as main was on 6 September 2026:`)
+  for (const p of failing) fail(`    ${p.file}`)
+  fail(inCi ? "  The pipeline's migrate production job ran before this step and did not leave them applied: its log in this run says why." : "  The pipeline applies a migration (CI's migrate production job; CLAUDE.md, Verification and gates, Migrations); read its last run.")
+  fail("  A migration is never put on Lawal's list (scripts/guards/lib/founder-steps.mjs, rule 6). Until production carries them this tree does not reach main.")
   return false
 }
 
@@ -379,6 +438,7 @@ if (invokedDirectly) {
   // socket is still closing trips a libuv assertion and the code reads 127.
   if (schemaOk && grantsOk && envOk) {
     say('PASS - a production build of this tree would not be refused for a migration or an environment record, and production holds every SECURITY grant this tree set')
+    if (tally.notJudgedHere > 0) say(`  except the ${tally.notJudgedHere} migration(s) this branch adds, NOT JUDGED HERE: CI's production parity judges them after the pipeline applies them`)
     process.exitCode = 0
   } else {
     fail('FAIL - this tree is not at parity with production; a merge would go red on main and fail to deploy')

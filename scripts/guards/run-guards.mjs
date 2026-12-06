@@ -487,6 +487,8 @@
  *                              (law 6, 31 October 2026)
  *   no-spaced-hyphen-in-copy  no spaced hyphen stands in the JSX text or read attributes of
  *                              any .tsx (law 6, 8 November 2026)
+ *   no-joined-words-at-a-block no word meets an element that starts its own line with no
+ *                              space kept, so no two words read as one (6 December 2026)
  *   no-founder-name-public    no founder's name in the rendered words of a public page,
  *                              component or copy module; legal pages only (18 November 2026)
  *   community-layer-protected the 21 communities, their 20 cities, the faith pages and the
@@ -2517,6 +2519,10 @@ const GUARDS = [
   // admin sign in; the guard reads every .tsx as TypeScript, so code's subtractions never trip it. Drilled red (8) and
   // green on the real tree.
   'scripts/guards/no-spaced-hyphen-in-copy.mjs',
+  // The PM's 15:46 (8) of 6 December 2026: production served the homepage's promotion headings as one word ("onnear")
+  // for everything that reads the text itself; JSX drops a line break between a word and a block. Reads every .tsx as
+  // TypeScript. Drilled red on that day's tree (4 places) and in the harness, green after.
+  'scripts/guards/no-joined-words-at-a-block.mjs',
   // Lawal, 18 November 2026, 13:46: "I don't put my name out there ... The last thing you can ever say is EventLinqs
   // team" (the PM's 13:50 item 2, law 4). No founder's name in the rendered words of a public page, component or copy
   // module; the legal pages name the trader. Drilled red on that day's main (6 names) and green after.

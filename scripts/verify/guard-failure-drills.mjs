@@ -11945,6 +11945,18 @@ const DRILLS = [
     expect: 'spaced hyphen(s) in copy a visitor reads',
   },
   /*
+   * no-joined-words-at-a-block (EL COMPLETION, 6 December 2026, the PM's 15:46 (8)): the homepage's promotion heading joins
+   * its two lines into one word again, exactly as production served it that day ("Find what's on" + "near you").
+   */
+  {
+    name: 'no joined words at a block: the promotion heading reads as one word again',
+    guard: `${GUARDS}/no-joined-words-at-a-block.mjs`,
+    file: 'src/components/features/home-market/promo-banner.tsx',
+    find: "{s.title}{' '}",
+    replace: '{s.title}',
+    expect: 'where a word meets an element that starts its own line',
+  },
+  /*
    * no-founder-name-public (WINDOW 5A, 18 November 2026, Lawal's 13:46, the PM's 13:50 item 2): the photo page promises
    * the founder's look again, exactly as it read until that day.
    */

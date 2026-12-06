@@ -110,7 +110,7 @@ export function PromoBanner({ slides }: { slides: readonly PromoSlide[] }) {
                   {s.kicker}
                 </p>
                 <h2 className="mt-2 font-headline text-4xl font-extrabold leading-[1.05] tracking-tight text-white md:text-5xl">
-                  {s.title}
+                  {s.title}{' '}
                   <span className="block text-[var(--brand-accent)]">{s.accent}</span>
                 </h2>
                 <p className="mt-2 max-w-md font-display text-base font-semibold text-white/90 md:text-lg">{s.body}</p>

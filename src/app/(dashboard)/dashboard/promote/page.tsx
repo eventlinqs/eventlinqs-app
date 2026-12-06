@@ -104,7 +104,7 @@ export default async function PromotePage({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="offer" value={o.id} />
                 <input type="hidden" name="organisation" value={orgId} />
                 <label className="text-sm text-ink-600">
-                  For
+                  For{' '}
                   <select name="event" className="mt-1 block min-h-[44px] rounded-lg border border-ink-200 bg-white px-3 text-sm text-ink-900">
                     {events.map((e) => (
                       <option key={e.id} value={e.id}>
