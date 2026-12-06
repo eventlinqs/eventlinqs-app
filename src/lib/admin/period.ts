@@ -133,6 +133,51 @@ export function periodQuery(p: Pick<Period, 'kind' | 'from' | 'to' | 'today'>): 
   return `?period=${p.kind}&date=${p.from}`
 }
 
+/*
+ * A LIST PAGE'S PERIOD (section 11 (d)). A list such as Orders shows all dates until the address names a period, as
+ * Stripe's payments list does, so a search still finds a record of any date; once a period is named, only that
+ * period's records. Its address always names the period in full, because on a list page no period means all dates,
+ * never today.
+ */
+
+/**
+ * The period a list page's address names, or null for all dates (no period, or period=all). An older address's from
+ * and to with no period (the audit log's own fields until 7 December 2026) is that custom range; from alone runs to
+ * today; a reversed or broken pair is all dates, never a guess.
+ */
+export function readListPeriod(params: { period?: string; date?: string; from?: string; to?: string }, now: Date): Period | null {
+  if (params.period === 'all') return null
+  if (!params.period && !validKey(params.date)) {
+    const f = validKey(params.from)
+    if (!f) return null
+    const t = validKey(params.to) ?? businessDayKey(now)
+    return f <= t ? readPeriod({ period: 'custom', from: f, to: t }, now) : null
+  }
+  return readPeriod(params, now)
+}
+
+const EXACT_FMT = new Intl.DateTimeFormat('en-AU', { timeZone: BUSINESS_ZONE, dateStyle: 'medium', timeStyle: 'medium' })
+
+/** A record's exact time in Melbourne, to the second, as an audit trail needs it: "6 Dec 2026, 9:14:42 pm". */
+export function formatBusinessTime(iso: string): string {
+  return EXACT_FMT.format(new Date(iso))
+}
+
+/** The address parameters that name a list page's period in full (none for all dates). */
+export function listParams(p: Pick<Period, 'kind' | 'from' | 'to'> | null): Record<string, string> {
+  if (p === null) return {}
+  if (p.kind === 'custom') return { period: 'custom', from: p.from, to: p.to }
+  return { period: p.kind, date: p.from }
+}
+
+/** A list page's query string: its period in full, then the page's own filters that have a value. */
+export function listQuery(p: Pick<Period, 'kind' | 'from' | 'to'> | null, keep: Readonly<Record<string, string>> = {}): string {
+  const q = new URLSearchParams(listParams(p))
+  for (const [k, v] of Object.entries(keep)) if (v) q.set(k, v)
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
 const DAY_FMT = new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const SHORT_FMT = new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
 const MONTH_FMT = new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', month: 'long', year: 'numeric' })

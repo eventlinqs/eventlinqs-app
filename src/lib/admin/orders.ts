@@ -51,7 +51,7 @@ export interface AdminOrderDetail {
 
 const PAGE_SIZE = 25
 
-export async function listOrdersForAdmin(opts: { search?: string; page?: number }): Promise<{
+export async function listOrdersForAdmin(opts: { search?: string; page?: number; range?: { start: Date; end: Date } }): Promise<{
   rows: AdminOrderListRow[]
   page: number
   hasMore: boolean
@@ -70,6 +70,10 @@ export async function listOrdersForAdmin(opts: { search?: string; page?: number 
   if (search) {
     // Match order number or buyer email.
     query = query.or(`order_number.ilike.%${search}%,guest_email.ilike.%${search}%`)
+  }
+  if (opts.range) {
+    // The period the date control chose, in Melbourne's business days (src/lib/admin/period.ts); none means all dates.
+    query = query.gte('created_at', opts.range.start.toISOString()).lt('created_at', opts.range.end.toISOString())
   }
 
   const { data, error } = await query

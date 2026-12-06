@@ -157,6 +157,8 @@ function clientIpFromHeaders(h: Headers): string | null {
 export interface AuditQueryFilters {
   fromIso?: string
   toIso?: string
+  /** The end of a period, exclusive: the next Melbourne midnight (src/lib/admin/period.ts). */
+  beforeIso?: string
   actorEmail?: string
   actions?: string[]
   targetTypes?: string[]
@@ -180,6 +182,7 @@ export async function queryAuditLog(filters: AuditQueryFilters): Promise<AuditQu
   if (filters.cursor) q = q.lt('id', filters.cursor)
   if (filters.fromIso) q = q.gte('created_at', filters.fromIso)
   if (filters.toIso) q = q.lte('created_at', filters.toIso)
+  if (filters.beforeIso) q = q.lt('created_at', filters.beforeIso)
   if (filters.actorEmail) q = q.ilike('actor_email_snapshot', `%${filters.actorEmail}%`)
   if (filters.actions && filters.actions.length > 0) q = q.in('action', filters.actions)
   if (filters.targetTypes && filters.targetTypes.length > 0) q = q.in('target_type', filters.targetTypes)
