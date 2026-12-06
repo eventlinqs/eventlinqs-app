@@ -32,7 +32,7 @@ export function AdminSidebar({ groups, initialPanelOpen }: { groups: AdminNavGro
 
   return (
     <div data-admin-nav className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 lg:flex">
-      <nav aria-label="Admin sections" className="flex w-20 flex-col overflow-y-auto border-r border-[var(--admin-line)] bg-[var(--admin-paper)] py-3">
+      <nav aria-label="Admin sections" className="flex w-24 flex-col overflow-y-auto overflow-x-hidden border-r border-[var(--admin-line)] bg-[var(--admin-paper)] py-3">
         <ul className="flex flex-col gap-1 px-2">
           {groups.map((g) => {
             const Icon = SECTION_ICONS[g.key]

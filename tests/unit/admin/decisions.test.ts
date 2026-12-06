@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { causeOf, CLASS_ORDER, sortDecisions } from '@/lib/admin/decisions'
 import type { QueueItem, Section } from '@/lib/admin/today-math'
 
@@ -48,5 +50,23 @@ describe('the decisions sort', () => {
   it('oldest first inside a cause', () => {
     const d = sortDecisions({ sections: [section('exceptions', [item('source:new', '2026-12-05T00:00:00Z'), item('source:old', '2026-11-01T00:00:00Z')])] })
     expect(d.classes.find((c) => c.klass === 'recovering')?.groups[0].items.map((i) => i.id)).toEqual(['source:old', 'source:new'])
+  })
+
+  it('a source never kept as a record is said plainly, never as a read that failed (section 11 (d))', () => {
+    const never = { ...section('exceptions', [], ['Posts failing their checks: not on this database yet (no row is kept).']) }
+    const broken = { ...section('pieces', [], ['Pieces: could not be read just now (timeout).']), failed: ['Pieces: could not be read just now (timeout).'] }
+    const d = sortDecisions({ sections: [never, broken] })
+    expect(d.failed).toEqual(['Pieces: could not be read just now (timeout).'])
+    expect(d.neverKept).toEqual(['Posts failing their checks: not on this database yet (no row is kept).'])
+  })
+
+  it("Today warns only when a source failed, and Decisions keeps the two apart", () => {
+    const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
+    const today = read('src/app/admin/(authed)/today/page.tsx')
+    expect(today).toContain('d.failed.length > 0')
+    expect(today).not.toContain('d.unread.length > 0')
+    const page = read('src/app/admin/(authed)/decisions/page.tsx')
+    expect(page).toContain('decisions.failed.map(')
+    expect(page).toContain('decisions.neverKept.map(')
   })
 })

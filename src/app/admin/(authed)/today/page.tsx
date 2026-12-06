@@ -157,7 +157,7 @@ async function Engine({ timetableP, day }: { timetableP: Promise<TimetableRead>;
       <SummaryCard label="Completed" value={e.done} tone="ok" sub={`Of ${read.rows.length} phases`} href={href} linkLabel="Timetable" />
       <SummaryCard label={day.past ? 'Never ran' : 'Still to run'} value={e.toRun} tone="off" sub={day.past ? 'Phases with no run that day' : 'Phases not yet due or running'} href={href} linkLabel="Timetable" />
       <SummaryCard label="Late or missed" value={e.lateOrMissed} tone={e.lateOrMissed > 0 ? 'waits' : 'ok'} sub="Finished after their cutoff, or not run in their window" href={href} linkLabel="Timetable" />
-      <SummaryCard label="Failed" value={e.failed} tone={e.failed > 0 ? 'fault' : 'ok'} sub="Runs that recorded a failure" href={href} linkLabel="Timetable" />
+      <SummaryCard label="Failed runs" value={e.failed} tone={e.failed > 0 ? 'fault' : 'ok'} sub="Runs that recorded a failure" href={href} linkLabel="Timetable" />
     </div>
   )
 }
@@ -186,7 +186,7 @@ async function Decisions({ queueP }: { queueP: ReturnType<typeof readTodayQueue>
       {others.length > 0 ? (
         <p className="mt-auto pt-3 text-xs text-[var(--admin-muted)]">Not yours: {others.map((c) => `${c.count} ${CLASS_LABEL[c.klass].toLowerCase()}`).join(', ')}.</p>
       ) : null}
-      {d.unread.length > 0 ? <p className="mt-2 text-xs text-amber-800">{d.unread.length} source{d.unread.length === 1 ? '' : 's'} could not be read; the counts may be short.</p> : null}
+      {d.failed.length > 0 ? <p className="mt-2 text-xs text-amber-800">{d.failed.length} source{d.failed.length === 1 ? '' : 's'} could not be read just now; the counts may be short.</p> : null}
     </div>
   )
 }

@@ -83,8 +83,12 @@ export interface Decisions {
   waitingForOwner: number
   /** Every item read, once: the classes' counts add up to it. */
   total: number
-  /** Sources that could not be read, in words. */
+  /** Sources that could not be read, in words: failed reads and sources never kept as records, together. */
   unread: string[]
+  /** Reads that failed just now: the counts may be short. */
+  failed: string[]
+  /** Sources this database never keeps as records, said plainly and never as a failure (section 11 (d)). */
+  neverKept: string[]
 }
 
 /** The queue sorted into the six classes, grouped by cause, oldest first in each group, every item once. */
@@ -107,5 +111,7 @@ export function sortDecisions(queue: Pick<Queue, 'sections'>): Decisions {
     return { klass, groups, count: groups.reduce((n, g) => n + g.items.length, 0) }
   })
   const unread = queue.sections.flatMap((s) => s.unread)
-  return { classes, waitingForOwner: classes.find((c) => c.klass === 'owner')?.count ?? 0, total: seen.size, unread }
+  const failed = queue.sections.flatMap((s) => s.failed)
+  const neverKept = queue.sections.flatMap((s) => s.unread.filter((line) => !s.failed.includes(line)))
+  return { classes, waitingForOwner: classes.find((c) => c.klass === 'owner')?.count ?? 0, total: seen.size, unread, failed, neverKept }
 }

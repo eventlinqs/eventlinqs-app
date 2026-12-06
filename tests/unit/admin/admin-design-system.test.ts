@@ -71,4 +71,11 @@ describe('the admin design system', () => {
     // The shell no longer stretches the page to the sidebar's height.
     expect(read('src/components/admin/admin-shell.tsx')).not.toContain('flex min-h-screen">\n        <AdminSidebar')
   })
+
+  it('the rail never scrolls sideways: wide enough for its longest label, and never x-scrollable', () => {
+    // Production at 1440 on 6 December, 19:40 (EVIDENCE/EL-ADMIN-6DEC/after/today-1440-masked.jpg): a w-20 rail left
+    // 56 px for a label, "Automation" at 12 px needs about 68, and overflow-y-auto made the rail scroll sideways.
+    const side = read('src/components/admin/admin-sidebar.tsx')
+    expect(side).toContain('<nav aria-label="Admin sections" className="flex w-24 flex-col overflow-y-auto overflow-x-hidden')
+  })
 })
