@@ -19,8 +19,11 @@ const migration = fixing.length ? read(fixing[fixing.length - 1]) : ''
 describe("the lawful-touch trigger reads a follow up's own sequence", () => {
   it('one migration changes the two lookups, and it is the newest to touch them', () => {
     expect(fixing).toEqual(['20261123020001_outreach_touches_one_per_purpose_context_step.sql'])
+    // A later migration of the function may add a check of its own, each named here, but never touches the two lookups:
+    // 20261206080201 adds the one contact rule (lessons register row 182; Lawal's 15:37 of 6 December 2026, (5)).
     const later = files.filter((f) => f > fixing[0] && /outreach_touch_is_lawful/.test(read(f)))
-    expect(later).toEqual([])
+    expect(later).toEqual(['20261206080201_outreach_one_contact_rule_in_the_database.sql'])
+    for (const f of later) expect(read(f)).not.toMatch(/v_prev|v_first|new\.step - 1|v_old_first|v_new_first/)
   })
 
   it('the lines it replaces are the lines the trigger was written with, untouched by the in place edits since', () => {
