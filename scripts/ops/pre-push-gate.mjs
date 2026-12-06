@@ -70,6 +70,14 @@
  * nothing to measure. Both are decided from the ref list git hands a pre-push
  * hook on stdin, never from a branch name someone can reuse.
  *
+ * WHAT IT REFUSES BEFORE ANY STEP. A pushed branch Vercel builds whose pull
+ * request is not open yet (law 14 (p); lessons register row 193): Vercel's
+ * Ignored Build Step builds no commit pushed before its pull request exists,
+ * so the preview never comes and the Lighthouse gate fails ten minutes later.
+ * main, a deletion, a tree without the application and a branch the pushed
+ * commit's own vercel.json keeps from Vercel need none. When the pull requests
+ * cannot be read, the push is refused and says why (fail closed).
+ *
  * WHAT IT WILL NOT DO. There is no flag that skips a step on a push. `--only`
  * exists for a HAND run of one step while fixing it, and the gate refuses it
  * outright when a ref list is present, so the hook cannot pass it even by
@@ -99,7 +107,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { calibrationReport } from '../ci/lighthouse-calibration.mjs'
 import { gitEnv } from '../lib/git-env.mjs'
-import { LIGHTHOUSE_CI_CHECK, judgeLighthouseJurisdiction, readMainProtection } from './lighthouse-jurisdiction.mjs'
+import { LIGHTHOUSE_CI_CHECK, judgeLighthouseJurisdiction, readMainProtection, repository } from './lighthouse-jurisdiction.mjs'
 import { PARITY_SINK_PORT, parityStandInAnswers } from '../verify/sentry-parity-sink.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -1182,6 +1190,83 @@ export function classifyPush(stdinText, hasCode) {
   }
 }
 
+/**
+ * A PULL REQUEST BEFORE THE PUSH (law 14 (p); lessons register row 193, 6 December 2026). Vercel's Ignored Build Step
+ * builds no commit pushed to a branch before its pull request is open (vercel.com/kb/guide/how-reduce-build-costs, as
+ * law 14 (p) cites it), so the preview is cancelled and the Lighthouse gate fails at 'Resolve Vercel preview' after ten
+ * minutes: PR #383's head 83f27ddde read 'Canceled by Ignored Build Step' at 18:38 on 6 December 2026, pushed before
+ * its pull request was opened. Which pushed branches need an open pull request, from what git hands the hook. Pure:
+ * `hasCode(sha)` and `deployment(sha)` (the pushed commit's own vercel.json git.deploymentEnabled) are parameters.
+ * None for main (production, never a pull request's head), a deletion, a tree without the application, or a branch
+ * the pushed commit's vercel.json keeps from Vercel (set to false there).
+ */
+export function branchesNeedingAPullRequest(stdinText, hasCode, deployment) {
+  const out = []
+  for (const line of stdinText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    const [, localSha = '', remoteRef = ''] = line.split(/\s+/)
+    if (ZERO_SHA.test(localSha) || !remoteRef.startsWith('refs/heads/')) continue
+    const branch = remoteRef.slice('refs/heads/'.length)
+    if (branch === 'main' || !hasCode(localSha)) continue
+    const kept = Object.entries(deployment(localSha) ?? {}).some(([pattern, on]) => on === false && branchMatches(pattern, branch))
+    if (!kept && !out.includes(branch)) out.push(branch)
+  }
+  return out
+}
+
+/** A git.deploymentEnabled pattern against a branch name: `*` is any run inside one path segment, `**` crosses them. */
+export function branchMatches(pattern, branch) {
+  const esc = (s) => s.replace(/[.+?^${}()|[\]\\]/g, (c) => `\\${c}`)
+  const body = pattern
+    .split('**')
+    .map((part) => part.split('*').map(esc).join('[^/]*'))
+    .join('.*')
+  return new RegExp(`^${body}$`).test(branch)
+}
+
+/**
+ * Each branch's open pull requests, judged; fail closed. `openCount(branch)` answers how many are open, or throws when
+ * they cannot be read; either a count of 0 or a failed read refuses the push, saying which.
+ */
+export function judgePullRequests(branches, openCount) {
+  const refusals = []
+  for (const branch of branches) {
+    let count
+    try {
+      count = openCount(branch)
+    } catch (error) {
+      refusals.push({ branch, why: `whether it has an open pull request could not be read (${(error?.message ?? String(error)).split(/\r?\n/)[0]}), so it is refused, never assumed` })
+      continue
+    }
+    if (!(count > 0)) refusals.push({ branch, why: 'no open pull request has this branch as its head' })
+  }
+  return refusals
+}
+
+function vercelDeploymentAt(sha) {
+  try {
+    const text = execFileSync('git', ['show', `${sha}:vercel.json`], { cwd: ROOT, encoding: 'utf8', env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
+    return JSON.parse(text)?.git?.deploymentEnabled ?? {}
+  } catch (error) {
+    console.warn(`[gate] vercel.json unreadable at ${sha.slice(0, 8)} (${(error.message || '').split(/\r?\n/)[0]}); the branch is taken as one Vercel builds`)
+    return {}
+  }
+}
+
+/** gh in a CHILD process, as lighthouse-jurisdiction.mjs's ghJson: the gate holds no network handle of its own. */
+function openPullRequests(branch) {
+  const repo = repository()
+  if (!repo) throw new Error('no GitHub repository from GITHUB_REPOSITORY or the origin remote')
+  const out = execFileSync('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number', '--jq', 'length'], {
+    encoding: 'utf8',
+    env: gitEnv({ MSYS_NO_PATHCONV: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 30_000,
+  })
+  const n = Number(out.trim())
+  if (!Number.isInteger(n)) throw new Error(`gh answered ${JSON.stringify(out.trim().slice(0, 80))}`)
+  return n
+}
+
 function readStdinRefs() {
   if (process.stdin.isTTY) return ''
   try {
@@ -1275,6 +1360,18 @@ async function main() {
     return 0
   }
   console.log(`[gate] ${push.reason}`)
+
+  // LAW 14 (p), row 193: a branch Vercel builds goes up only once its pull request is open. Read before any step.
+  const refusals = judgePullRequests(branchesNeedingAPullRequest(refsText, treeHasPackageJson, vercelDeploymentAt), openPullRequests)
+  if (refusals.length > 0) {
+    console.error('')
+    for (const r of refusals) console.error(`[gate] BLOCKED before any step: ${r.branch}: ${r.why}.`)
+    console.error("[gate] Law 14 (p): a car's draft pull request is opened before its push. Vercel's Ignored Build Step")
+    console.error('[gate] builds no commit pushed before its pull request exists, so the Lighthouse gate would find no')
+    console.error('[gate] preview (row 193, PR #383 at 18:38 on 6 December 2026). Open the draft first: the branch made on')
+    console.error('[gate] GitHub over main with an empty commit, its draft pull request opened, then push. Nothing was pushed.')
+    return 1
+  }
 
   // A push sends the commit; the gate measures the working tree. On a push the
   // two must be the same tree or the green means nothing, so a dirty tree

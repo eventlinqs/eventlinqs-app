@@ -74,7 +74,8 @@ export function rulesetCoversMain(ruleset) {
   return include.includes('~ALL') || names.some((n) => include.includes(n))
 }
 
-function repository() {
+/** The GitHub repository this tree pushes to (owner/name), from GITHUB_REPOSITORY or the origin remote; null when neither says. */
+export function repository() {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY
   try {
     const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).trim()
