@@ -186,7 +186,7 @@ async function Decisions({ queueP }: { queueP: ReturnType<typeof readTodayQueue>
       {others.length > 0 ? (
         <p className="mt-auto pt-3 text-xs text-[var(--admin-muted)]">Not yours: {others.map((c) => `${c.count} ${CLASS_LABEL[c.klass].toLowerCase()}`).join(', ')}.</p>
       ) : null}
-      {d.unread.length > 0 ? <p className="mt-2 text-xs text-amber-800">{d.unread.length} source{d.unread.length === 1 ? '' : 's'} could not be read; the counts may be short.</p> : null}
+      {d.failed.length > 0 ? <p className="mt-2 text-xs text-amber-800">{d.failed.length} source{d.failed.length === 1 ? '' : 's'} could not be read just now; the counts may be short.</p> : null}
     </div>
   )
 }

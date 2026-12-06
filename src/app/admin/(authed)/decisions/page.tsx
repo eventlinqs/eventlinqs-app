@@ -63,11 +63,21 @@ export default async function AdminDecisionsPage({ searchParams }: { searchParam
         ))}
       </section>
 
-      {decisions.unread.length > 0 ? (
+      {decisions.failed.length > 0 ? (
         <div role="status" className="mt-4 rounded-xl border border-amber-300 bg-[var(--admin-paper)] p-4 text-sm text-amber-900">
-          <p className="font-semibold">Not every source could be read, so these counts may be short:</p>
+          <p className="font-semibold">Not every source could be read just now, so these counts may be short:</p>
           <ul className="mt-1 list-disc pl-5">
-            {decisions.unread.map((line) => (
+            {decisions.failed.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {decisions.neverKept.length > 0 ? (
+        <div className="mt-4 text-sm text-[var(--admin-soft)]">
+          <p>Never kept as records here, so not counted on this page:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {decisions.neverKept.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
