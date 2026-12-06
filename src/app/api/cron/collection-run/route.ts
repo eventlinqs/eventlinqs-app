@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { runCollection } from '@/lib/listings/collect-run'
+import { COLLECT_READERS, runCollection } from '@/lib/listings/collect-run'
 import { collectionStore } from '@/lib/listings/collect-store'
-import { runScout, SCOUT_HOUR, type ScoutOutcome } from '@/lib/listings/scout-engine'
+import { isScoutTurn, runScout, type ScoutOutcome } from '@/lib/listings/scout-engine'
 import { scoutStore } from '@/lib/listings/scout-store'
 import { attachOrganisers, type AttachOutcome } from '@/lib/listings/discovery-organisers'
 import { discoveryDayStore } from '@/lib/listings/discovery-day-store'
@@ -11,6 +11,7 @@ import { walkHolds, type WalkOutcome } from '@/lib/listings/hold-walk-run'
 import { closeFalseChanges } from '@/lib/listings/false-changes'
 import { collectionDeadline, scoutMayStart, scoutSkippedLine } from '@/lib/listings/collect-budget'
 import { recordPhaseRun } from '@/lib/ops/phase-runs'
+import { withinLimit } from '@/lib/ops/within-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,9 +21,8 @@ export const maxDuration = 300
 const RUN_BUDGET_MS = (maxDuration - 60) * 1000
 /** The engine's own steps after the reads (its organisers, its day line) start only with this much of the function left. */
 const ENGINE_MIN_LEFT_MS = 25_000
-
-const melbourneHour = (at: Date) =>
-  Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: 'numeric', hourCycle: 'h23' }).format(at))
+/** The turn's own limit, 8 s before the platform's: its one row is written by then, whatever still runs (row 172). */
+const RECORD_BY_MS = (maxDuration - 8) * 1000
 
 /**
  * THE COLLECTION RUN (item 19; the engine plan of 28 October 2026, part A; src/lib/listings/collect.ts,
@@ -41,14 +41,21 @@ export async function GET(request: NextRequest) {
   // sources and wrote no row, because only the listings run recorded 'collect'). Each run records itself, the sources it
   // read as its units, a failed run too, so no phase is silent.
   const runStarted = new Date()
-  const record = (units: number, result: string, failed: boolean) =>
-    recordPhaseRun(createAdminClient(), { phase: 'collect', ride: 'collection', startedAt: runStarted, endedAt: new Date(), units, result, failed })
+  // EXACTLY ONE ROW A RUN (lessons register row 172): written by whichever comes first, the turn's own end or its limit.
+  let recorded = false
+  const record = async (units: number, result: string, failed: boolean): Promise<void> => {
+    if (recorded) return
+    recorded = true
+    await recordPhaseRun(createAdminClient(), { phase: 'collect', ride: 'collection', startedAt: runStarted, endedAt: new Date(), units, result, failed })
+  }
 
+  const turn = (async (): Promise<NextResponse> => {
   try {
     const started = runStarted.getTime()
     // On the scout's turn the collection stops early enough to leave the scout its time (collect-budget.ts; gap 1).
-    const scoutTurn = melbourneHour(new Date(started)) === SCOUT_HOUR
-    const result = await runCollection(collectionStore(createAdminClient()), fetch, new Date(started), collectionDeadline(started, RUN_BUDGET_MS, scoutTurn))
+    // The scout's own rule for its turn (scout-engine.ts isScoutTurn: the evening turn the schedule has; row 151).
+    const scoutTurn = isScoutTurn(new Date(started))
+    const result = await runCollection(collectionStore(createAdminClient()), fetch, new Date(started), collectionDeadline(started, RUN_BUDGET_MS, scoutTurn), { readers: COLLECT_READERS })
     console.log(
       `[cron/collection-run] ${result.read} source(s) read, ${result.skipped} not read, ${result.landed} event(s) new: ` +
         `${result.acceptedByRule} accepted by the partner rule, ${result.queued} for review; ${result.expired} passed night(s) taken out of the queue` +
@@ -56,8 +63,9 @@ export async function GET(request: NextRequest) {
     )
     for (const s of result.sources) console.log(`[cron/collection-run] ${s.name}: ${s.outcome}`)
     /* THE SCOUT RUNS ITSELF (src/lib/listings/scout-engine.ts; Lawal's 10:42 of 13 November 2026): once a night, in the
-       23:25 turn and only with the budget the collection run left; no schedule is added. A failure never fails the run. */
-    let scout: ScoutOutcome[] | string = scoutTurn ? scoutSkippedLine(started, RUN_BUDGET_MS, Date.now()) : 'not this turn: the scout runs in the 23:25 turn'
+       evening turn (21:25, 20:25 in winter) and only with the budget the collection run left; no schedule is added. A
+       failure never fails the run. */
+    let scout: ScoutOutcome[] | string = scoutTurn ? scoutSkippedLine(started, RUN_BUDGET_MS, Date.now()) : 'not this turn: the scout runs in the evening turn (21:25, 20:25 in winter)'
     if (scoutMayStart(started, RUN_BUDGET_MS, Date.now(), scoutTurn)) {
       try {
         const db = createAdminClient()
@@ -146,4 +154,18 @@ export async function GET(request: NextRequest) {
     await record(0, `the collection run failed: ${err instanceof Error ? err.message : String(err)}`, true)
     return NextResponse.json({ error: 'collection run failed' }, { status: 500 })
   }
+  })()
+  /* THE TURN'S OWN LIMIT (lessons register row 172, 6 December 2026): the platform stops the function at maxDuration and
+     runs no line after it, so a turn still running RECORD_BY_MS after its start writes its row now, while the function
+     lives. The reads it leaves keep their sources' last read, so the next run reads them first. */
+  const ended = await withinLimit(turn, runStarted.getTime() + RECORD_BY_MS - Date.now())
+  if (ended.done) return ended.value
+  console.error(`[cron/collection-run] still running ${RECORD_BY_MS / 1000} s after its start: its row is written now`)
+  await record(
+    0,
+    `the collection run reached its own limit, ${RECORD_BY_MS / 1000} s after its start, with its reads or its own steps still running; ` +
+      'a source it did not finish keeps its last read, so the next run reads it first',
+    true,
+  )
+  return NextResponse.json({ error: 'collection run reached its limit' }, { status: 500 })
 }

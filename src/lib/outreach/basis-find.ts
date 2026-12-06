@@ -81,6 +81,18 @@ export function addressesOn(html: string): string[] {
   return [...found].filter((a) => !/\.(png|jpe?g|gif|webp|svg)$/i.test(a) && !/(sentry|wixpress|example\.com|domain\.com)/i.test(a))
 }
 
+/**
+ * Whether a page protects its address from automated collection: Cloudflare's email protection (the address carried
+ * encoded and shown only to a visitor's browser) or an address written as "name [at] domain". The protection is the site's
+ * own measure against harvesting, and the engine NEVER decodes it (the Spam Act's address harvesting provisions; Lawal's
+ * 19:35 of 5 December 2026, "Preserve ... all applicable legal safeguards"). The pool then says the address is protected,
+ * never that the site publishes none (lessons register row 151). Pure.
+ */
+export function protectsAddresses(html: string): boolean {
+  if (/data-cfemail=|\/cdn-cgi\/l\/email-protection/i.test(html)) return true
+  return /\b[a-z0-9._%+-]+\s*(?:\[at\]|\(at\))\s*[a-z0-9-]+(?:\s*(?:\[dot\]|\(dot\)|\.)\s*[a-z0-9-]+)+/i.test(words(html))
+}
+
 /** The host of an address, lower case, without www; null when it is not one. Pure. */
 export function domainOf(url: string): string | null {
   try {

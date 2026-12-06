@@ -5,7 +5,7 @@ import { COLLECTOR_AGENT, robotsVerdict } from '@/lib/listings/collect'
 import { FETCH_TIMEOUT_MS, type Fetcher } from '@/lib/listings/collect-run'
 import { scoutOrder } from '@/lib/listings/scout-engine'
 import { readPlatformOrganiserIds, withoutPlatformOrganisers } from '@/lib/growth/platform-organiser'
-import { BASIS_PATHS, basisFinds, domainOf } from './basis-find'
+import { BASIS_PATHS, basisFinds, domainOf, protectsAddresses } from './basis-find'
 import { ACQ_GUIDE_CITIES } from './acq-target'
 import { organiserCitySlugs } from './organiser-city'
 import { cityFromOwnPages, type OwnCity } from './own-city'
@@ -63,6 +63,8 @@ export function poolOrder<C extends PoolCandidate>(candidates: readonly C[], day
   return [...scoutOrder(candidates.filter((c) => c.inGuideCity === true), day), ...scoutOrder(candidates.filter((c) => c.inGuideCity !== true), day)]
 }
 export type PoolOutcome = { organiser: string; outcome: string; recorded: number }
+/** A site whose own pages protect its address from automated collection: said so, never decoded (row 151). */
+export const PROTECTED_LINE = '; its own pages protect its address from automated collection: never decoded, not taken'
 
 export interface PoolStore {
   candidates(): Promise<PoolCandidate[]>
@@ -156,7 +158,7 @@ export async function runBasisPool(
     }
     return {
       organiser: o.name,
-      outcome: `${recorded} recorded${placed}${notTaken.length ? `; ${notTaken.length} not taken (${notTaken[0].why})` : ''}${finds.length === 0 && notTaken.length === 0 ? '; no address it publishes on its own pages' : ''}`,
+      outcome: `${recorded} recorded${placed}${notTaken.length ? `; ${notTaken.length} not taken (${notTaken[0].why})` : ''}${finds.length === 0 && notTaken.length === 0 ? (pages.some((p) => protectsAddresses(p.html)) ? PROTECTED_LINE : '; no address it publishes on its own pages') : ''}`,
       recorded,
     }
   }
