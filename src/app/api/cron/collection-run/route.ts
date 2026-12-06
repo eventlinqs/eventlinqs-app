@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCronAuth } from '@/lib/cron/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { runCollection } from '@/lib/listings/collect-run'
+import { COLLECT_READERS, runCollection } from '@/lib/listings/collect-run'
 import { collectionStore } from '@/lib/listings/collect-store'
 import { runScout, SCOUT_HOUR, type ScoutOutcome } from '@/lib/listings/scout-engine'
 import { scoutStore } from '@/lib/listings/scout-store'
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     const started = runStarted.getTime()
     // On the scout's turn the collection stops early enough to leave the scout its time (collect-budget.ts; gap 1).
     const scoutTurn = melbourneHour(new Date(started)) === SCOUT_HOUR
-    const result = await runCollection(collectionStore(createAdminClient()), fetch, new Date(started), collectionDeadline(started, RUN_BUDGET_MS, scoutTurn))
+    const result = await runCollection(collectionStore(createAdminClient()), fetch, new Date(started), collectionDeadline(started, RUN_BUDGET_MS, scoutTurn), { readers: COLLECT_READERS })
     console.log(
       `[cron/collection-run] ${result.read} source(s) read, ${result.skipped} not read, ${result.landed} event(s) new: ` +
         `${result.acceptedByRule} accepted by the partner rule, ${result.queued} for review; ${result.expired} passed night(s) taken out of the queue` +

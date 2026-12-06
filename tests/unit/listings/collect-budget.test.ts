@@ -30,7 +30,8 @@ describe("the scout's turn leaves the scout its time", () => {
 
   it('the collection run gives the collection that deadline on the scout turn', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/cron/collection-run/route.ts'), 'utf8')
-    expect(route).toMatch(/runCollection\([^\n]*collectionDeadline\(started, RUN_BUDGET_MS, scoutTurn\)\)/)
+    // The deadline is the run's fourth argument; the readers (car 18) may follow it.
+    expect(route).toMatch(/runCollection\([^\n]*collectionDeadline\(started, RUN_BUDGET_MS, scoutTurn\)[,)]/)
     expect(route).toMatch(/scoutMayStart\(started, RUN_BUDGET_MS, Date\.now\(\), scoutTurn\)/)
     expect(route).not.toMatch(/runCollection\([^\n]*started \+ RUN_BUDGET_MS\)/)
   })
