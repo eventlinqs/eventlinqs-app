@@ -22,9 +22,11 @@
  *   3. a claimed organiser (organisers.organisation_id names their account: migration 20261028201001, section 7, and the
  *      pipeline's 'claimed' stage) or a partner (a contact of theirs said yes or interested, or gave their own words of
  *      consent, basis express_consent: the partner of planner.ts planRelationship) follows its own flow, never a cold one;
- *   4. then frequency: at most one unsolicited first touch (purpose cadence, step 1) to an organiser inside
- *      CONTACT_GAP_DAYS after any unanswered unsolicited message to any of their addresses, in any category; a sequence's
- *      own scheduled follow up (step 2 or 3) is excepted. Before drafting, a letter already queued or being sent counts as
+ *   4. then the one contact rule: an organiser already sent an unsolicited letter (purpose cadence), to any of their
+ *      addresses, in any category, is never sent another unsolicited first letter (purpose cadence, step 1), however long
+ *      ago; a sequence's own scheduled follow up (step 2 or 3) is excepted. Until 6 December 2026 this step held only
+ *      inside CONTACT_GAP_DAYS and let the next first letter go after it; Lawal's 15:37 of that day ruled the interval no
+ *      permission (THE GAP IS NO WAY BACK IN, below). Before drafting, a letter already queued or being sent counts as
  *      written; at send, only one being sent or sent does, so two queued letters never hold each other and the first to
  *      go holds the other;
  *   and, after 1, a partner's message (purpose relationship) waits while our newest message that asked something is not
@@ -40,8 +42,10 @@ import type { Database } from '@/types/database'
 type Admin = SupabaseClient<Database>
 
 /**
- * THE MINIMUM GAP, IN DAYS, between an unanswered unsolicited message to an organiser and the next unsolicited first
- * letter to them of another purpose, a sequence's own scheduled follow ups excepted. RULED by the PM at 03:47 of
+ * THE GAP, IN DAYS. Until 6 December 2026 it was the minimum between an unanswered unsolicited message to an organiser
+ * and the next unsolicited first letter to them of another purpose; since Lawal's 15:37 of that day no first letter
+ * follows a first letter at all (step 4 of contactDecision), and the gap is how long a partner's message waits for an
+ * answer to our last (ONE OPEN MESSAGE, below). RULED by the PM at 03:47 of
  * 23 November 2026 (Lawal's 01:51: one contact policy, "not another rigid rule"), SOURCED: Unify's knowledge base,
  * "enabling re-enrollment into different sequences after 30-60 days (to avoid over-contacting prospects)", its default
  * period 45 to 90 days (https://support.unifygtm.com/articles/9341974144); and Outreach's sequence ruleset setting
@@ -78,6 +82,21 @@ export const CONTACT_GAP_SOURCE =
  * letter may be decided again from the start, never a permission: no workflow sends on it, each records the hold and a
  * later run drafts afresh through every check, and the sender reads this policy again at the minute a letter would leave.
  * Held by tests/unit/outreach/gap-is-a-minimum.test.ts, both ways, each drilled.
+ *
+ * THE GAP IS NO WAY BACK IN (Lawal, 15:37 of 6 December 2026, START-16OCT/FOUNDER-INTEGRATION-QUALIFICATION-6DEC-1537.md,
+ * item 5: "The 30-day interval is not automatic permission to contact an organiser again. Preserve the established
+ * one-contact rule, suppression requirements and lawful communication authority"; the PM's 15:38: "a contacted organiser
+ * is never sent a second cold letter; a reply, a requested follow up or a new lawful basis the organiser gives is the
+ * only way on; suppression always wins"). THE DEFECT IT CURES, read on the parent: step 4 answered allowed for another
+ * unsolicited first letter once the last unanswered one was older than the gap, and one first letter per organiser
+ * (./one-first-letter.ts) leaves the same address to this policy; so from 18 December 2026 only a play's own pool kept
+ * the organisers written to in November from a second cold letter, and a lifecycle play (one night's PERM or ACQ letter)
+ * has no such pool. The 23 November order's "after the gap allowed" is SUPERSEDED for first letters (LAW 56: the newer
+ * explicit decision wins); its record stays above. The ways on are the organiser's own: a reply (step 2, then the
+ * reply's own handling, a follow up they ask for included), an account or a contact's own consent (step 3, their own
+ * flow); a stop always wins (step 1). Held by tests/unit/outreach/one-contact-never-re-lettered.test.ts. Reversal
+ * condition: an unsolicited first letter drafted or sent to an organiser with an earlier unsolicited letter on record
+ * and no reply, account or consent since.
  */
 
 /** Words that name contact frequency in a reply or an opt out ("too many emails", "too often", "stop emailing me"). */
@@ -93,7 +112,7 @@ const DAY_MS = 86_400_000
 /** The one confirmation that may still reach a stopped contact (the database allows each once). */
 const STOP_CONFIRMATIONS: ReadonlySet<string> = new Set(['reply_stop', 'reply_take_down'])
 
-export type PolicyRule = 'suppressed' | 'opted out' | 'bounced' | 'replied' | 'own flow' | 'gap' | 'open'
+export type PolicyRule = 'suppressed' | 'opted out' | 'bounced' | 'replied' | 'own flow' | 'contacted' | 'open'
 
 /** The messages of ours that ask something of them: a cold letter or a partner's message. An answer of ours asks nothing. */
 const ASKS: ReadonlySet<string> = new Set(['cadence', 'relationship'])
@@ -199,32 +218,22 @@ export function contactDecision(c: PolicyCandidate, h: PolicyHistory, now: Date)
     return held('own flow', 'a contact of the organiser gave their own consent, so it is a partner: written to in the partner flow, never a cold sequence')
   }
 
-  // 4. Frequency: one unsolicited first touch inside the gap, a sequence's own scheduled follow up excepted.
+  // 4. The one contact rule: never another unsolicited first letter to an organiser already written to unsolicited, however
+  // long ago (THE GAP IS NO WAY BACK IN, above); a sequence's own scheduled follow up excepted. Never lifted by waiting.
   if ((c.step ?? 1) > 1) return { state: 'allowed' }
-  const gapDays = h.gapDays ?? CONTACT_GAP_DAYS
-  const gap = gapDays * DAY_MS
   const cold = h.touches.filter((t) => t.purpose === 'cadence')
-  const inFlight = cold.filter((t) => (c.moment === 'draft' ? ['queued', 'sending'] : ['sending']).includes(t.state))[0]
-  if (inFlight) {
-    const from = inFlight.scheduledFor && Date.parse(inFlight.scheduledFor) > now.getTime() ? Date.parse(inFlight.scheduledFor) : now.getTime()
-    const at = new Date(from + gap).toISOString()
-    const to = h.contacts.find((x) => x.id === inFlight.contactId)?.address ?? 'them'
-    const kind = inFlight.category ? `${inFlight.category} ` : ''
-    return held('gap', `an unsolicited ${kind}letter to ${to} is already on its way; one unsolicited first letter per ${gapDays} days, so the next may go from ${melbourneDateWords(at)}`, at)
-  }
-  const unanswered = cold
-    .filter((t) => t.state === 'sent' && t.sentAt)
-    .filter((t) => !h.replies.some((r) => isReply(r.outcome) && r.receivedAt !== null && ms(r.receivedAt) > ms(t.sentAt)))
-    .sort((a, b) => ms(b.sentAt) - ms(a.sentAt))
-  const last = unanswered[0]
-  if (last && Date.parse(last.sentAt as string) + gap > now.getTime()) {
-    const at = new Date(Date.parse(last.sentAt as string) + gap).toISOString()
-    const to = h.contacts.find((x) => x.id === last.contactId)?.address ?? 'them'
-    const kind = last.category ? `${last.category} ` : ''
+  const first = cold.filter((t) => t.state === 'sent').sort((a, b) => ms(a.sentAt ?? a.scheduledFor) - ms(b.sentAt ?? b.scheduledFor))[0]
+  const inFlight = cold.find((t) => (c.moment === 'draft' ? ['queued', 'sending'] : ['sending']).includes(t.state))
+  const written = first ?? inFlight
+  if (written) {
+    const to = h.contacts.find((x) => x.id === written.contactId)?.address ?? 'one of their addresses'
+    const kind = written.category ? `${written.category}, ` : ''
+    const what = first
+      ? `first written unsolicited on ${melbourneDateWords(first.sentAt)} (${kind}to ${to}) and not answered`
+      : `an unsolicited letter (${kind}to ${to}) is already on its way`
     return held(
-      'gap',
-      `last written unsolicited on ${melbourneDateWords(last.sentAt)} (a ${kind}letter to ${to}) and not answered; one unsolicited first letter per ${gapDays} days, so the next may go from ${melbourneDateWords(at)}`,
-      at,
+      'contacted',
+      `${what}: under the one contact rule an organiser already written to is never sent another unsolicited first letter, however long ago; only their reply, a follow up they ask for, or their own account or consent opens the way`,
     )
   }
   return { state: 'allowed' }
