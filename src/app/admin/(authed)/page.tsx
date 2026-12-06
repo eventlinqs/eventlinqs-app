@@ -152,7 +152,7 @@ async function RefundsTile() {
       <AdminStatTile
         label="Pending refunds"
         value={count}
-        hint="pending, processing or failed, click to manage"
+        hint="refunds pending, processing or failed"
         status={count > 0 ? 'warn' : 'ok'}
       />
     </TileLink>
@@ -169,7 +169,7 @@ async function DisputesTile() {
       <AdminStatTile
         label="Active disputes"
         value={res.count}
-        hint="open chargebacks needing a response, click to manage"
+        hint="open chargebacks that need a response"
         status={res.count > 0 ? 'warn' : 'ok'}
       />
     </TileLink>
@@ -224,7 +224,7 @@ async function GmvTile({ label, sinceMsAgo }: { label: string; sinceMsAgo: numbe
     const { netGmvCents } = aggregateGmv(orders, refunds)
     // Exact-cents display (item 9 fix): never round revenue to whole dollars.
     const formatted = formatMoneyDisplay(netGmvCents, 'AUD')
-    return <TileLink href="/admin/orders"><AdminStatTile label={label} value={formatted} hint="AUD, net of refunds; multi-currency view in A4" /></TileLink>
+    return <TileLink href="/admin/orders"><AdminStatTile label={label} value={formatted} hint="AUD, net of completed refunds; test orders left out" /></TileLink>
   } catch (error) {
     captureException(error, { where: 'app/admin/(authed)/page:202' })
     return <TileLink href="/admin/orders"><AdminStatTile label={label} value="-" hint="orders table query failed" status="warn" /></TileLink>
@@ -283,7 +283,7 @@ async function KycQueueTile() {
       .in('payout_status', ['on_hold', 'restricted'])
       .eq('is_test', false)
     if (error) throw error
-    return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value={count ?? 0} hint="organisations on_hold or restricted" status={count && count > 0 ? 'warn' : 'ok'} /></TileLink>
+    return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value={count ?? 0} hint="organisations on hold or restricted" status={count && count > 0 ? 'warn' : 'ok'} /></TileLink>
   } catch (error) {
     captureException(error, { where: 'app/admin/(authed)/page:234' })
     return <TileLink href="/admin/kyc"><AdminStatTile label="KYC queue depth" value="-" hint="organisations table query failed" status="warn" /></TileLink>
