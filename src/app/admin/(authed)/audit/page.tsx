@@ -113,7 +113,7 @@ export default async function AdminAuditPage({ searchParams }: PageProps) {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Compliance</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Compliance</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Audit log</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Append-only record of every admin action. Filter by actor, action, target, and time. Each
@@ -248,7 +248,7 @@ function FilterField(props: {
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{props.label}</span>
+      <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{props.label}</span>
       <input
         type={props.type ?? 'text'}
         name={props.name}
@@ -263,7 +263,7 @@ function FilterField(props: {
 function SelectField(props: { label: string; name: string; options: string[]; defaultValue?: string }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{props.label}</span>
+      <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{props.label}</span>
       <select
         name={props.name}
         defaultValue={props.defaultValue ?? ''}

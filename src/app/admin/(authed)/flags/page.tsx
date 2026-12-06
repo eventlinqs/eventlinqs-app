@@ -55,7 +55,7 @@ export default async function AdminFlagsPage({ searchParams }: { searchParams: S
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Platform</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Platform</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Feature flags</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           The Broadcast Layer stage switches. Every stage is built and tested; switching one on
@@ -98,7 +98,7 @@ export default async function AdminFlagsPage({ searchParams }: { searchParams: S
               <tr key={row.flag} className={`${ADMIN_ROW} align-middle`}>
                 <td className={ADMIN_CELL_NAME}>
                   <div className="font-medium text-[var(--admin-ink)]">{STAGE_LABELS[row.flag] ?? row.flag}</div>
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">{row.flag}</div>
+                  <div className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">{row.flag}</div>
                 </td>
                 <td className={`${ADMIN_CELL} max-w-md text-[var(--admin-soft)]`}>
                   <span className={ADMIN_CELL_LABEL}>Switches</span>

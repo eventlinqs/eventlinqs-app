@@ -27,9 +27,9 @@ describe('the read clock', () => {
     expect(report().reads[0].failed).toBe(true)
   })
 
-  test("/admin/today times each of its eleven reads and logs the line once they settle", () => {
+  test("/admin/today times each of its three reads and logs the line once they settle", () => {
     const page = readFileSync(join(process.cwd(), 'src', 'app', 'admin', '(authed)', 'today', 'page.tsx'), 'utf8')
-    expect(page.match(/timed\('/g)?.length).toBe(11)
+    expect(page.match(/timed\('/g)?.length).toBe(3)
     expect(page).toContain('console.log(readTimesLine(clock.report()))')
   })
 })

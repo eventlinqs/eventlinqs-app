@@ -51,7 +51,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Orders</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Find an order to view its tickets and issue a refund. Search by order number or buyer email.
@@ -67,7 +67,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
 
       <form method="GET" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
         <label className="block flex-1 min-w-[240px]">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="text"
             name="q"

@@ -48,11 +48,11 @@ export default async function AdminOrderDetailPage({
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Orders</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Orders</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="font-display text-3xl font-bold tracking-tight">{order.order_number}</h1>
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${
+            className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${
               STATUS_BADGE[order.status] ?? STATUS_BADGE.pending
             }`}
           >

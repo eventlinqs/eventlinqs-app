@@ -17,7 +17,7 @@ export function LessonsPanel({
   const changedToday = 'rows' in timetable ? timetable.rows.filter((r) => r.dayBefore !== null) : []
   return (
     <section data-section="lessons" aria-label="What the engine learned" className="mb-8 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 sm:p-6">
-      <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">What the engine learned yesterday</h2>
+      <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">What the engine learned yesterday</h2>
       {'unread' in learned ? (
         <p className="mt-3 text-sm text-[var(--admin-ink)]">{learned.unread}</p>
       ) : learned.lessons.length === 0 ? (
@@ -33,7 +33,7 @@ export function LessonsPanel({
           ))}
         </ul>
       )}
-      <h2 className="mt-6 font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">What changed today because of it</h2>
+      <h2 className="mt-6 font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">What changed today because of it</h2>
       {'unread' in timetable ? (
         <p className="mt-3 text-sm text-[var(--admin-ink)]">{timetable.unread}</p>
       ) : changedToday.length === 0 ? (

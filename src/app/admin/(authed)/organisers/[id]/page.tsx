@@ -63,10 +63,10 @@ export default async function AdminOrganiserDetailPage({ params }: { params: Pro
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Organisers</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Organisers</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="font-display text-3xl font-bold tracking-tight">{org.name}</h1>
-          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${STATUS_BADGE[org.status] ?? STATUS_BADGE.deactivated}`}>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${STATUS_BADGE[org.status] ?? STATUS_BADGE.deactivated}`}>
             {org.status}
           </span>
         </div>
@@ -107,10 +107,10 @@ export default async function AdminOrganiserDetailPage({ params }: { params: Pro
               ) : null}
               {v.requirementsDue.length > 0 ? (
                 <div className="mt-3">
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Requirements due</p>
+                  <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Requirements due</p>
                   <ul className="mt-1.5 flex flex-wrap gap-1.5">
                     {v.requirementsDue.map(r => (
-                      <li key={r} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-800">{r}</li>
+                      <li key={r} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800">{r}</li>
                     ))}
                   </ul>
                 </div>

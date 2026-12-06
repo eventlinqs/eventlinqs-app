@@ -4,6 +4,7 @@ import { requireAdminSession } from '@/lib/admin/auth'
 import { can } from '@/lib/admin/rbac'
 import { recordAuditEvent } from '@/lib/admin/audit'
 import { globalAdminSearch, type SearchHit } from '@/lib/admin/search'
+import { filterNavGroups, matchPages } from '@/components/admin/admin-nav'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -29,7 +30,7 @@ function ResultGroup({ title, hits, href, allHref }: Group) {
         <h2 className="font-display text-sm uppercase tracking-widest text-[var(--admin-soft)]">
           {title} <span className="text-[var(--admin-muted)]">({hits.length})</span>
         </h2>
-        <Link prefetch={false} href={allHref} className="text-[11px] uppercase tracking-[0.18em] text-[var(--brand-accent-strong)] hover:underline">
+        <Link prefetch={false} href={allHref} className="text-xs uppercase tracking-[0.18em] text-[var(--brand-accent-strong)] hover:underline">
           View all
         </Link>
       </div>
@@ -61,12 +62,14 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
   await recordAuditEvent({ action: 'admin.search', session, metadata: { query: query || null } })
 
   const results = await globalAdminSearch(query)
-  const total = results.organisations.length + results.events.length + results.users.length
+  // Every admin page the viewer may open, found by its name or its section (admin-nav.ts matchPages).
+  const pageHits = matchPages(query, filterNavGroups(session.capabilities))
+  const total = results.organisations.length + results.events.length + results.users.length + pageHits.length
 
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Search</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Search</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
           {query ? `Results for "${query}"` : 'Search'}
         </h1>
@@ -77,7 +80,7 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
 
       <form method="GET" action="/admin/search" className="mb-8 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
         <label className="block flex-1 min-w-[240px]">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="search"
             name="q"
@@ -100,6 +103,24 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
           Nothing matched &quot;{query}&quot;. Try a different name, title, or email.
         </p>
       ) : (
+        <>
+        {pageHits.length > 0 ? (
+          <section aria-label="Pages" className="mb-4 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)]">
+            <h2 className="border-b border-[var(--admin-line)] px-4 py-3 font-display text-sm uppercase tracking-widest text-[var(--admin-soft)]">
+              Pages <span className="text-[var(--admin-muted)]">({pageHits.length})</span>
+            </h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+              {pageHits.map((p) => (
+                <li key={p.href} className="border-t border-[var(--admin-line)] first:border-t-0">
+                  <Link prefetch={false} href={p.href} className="block px-4 py-3 transition hover:bg-[var(--admin-tint-strong)]">
+                    <span className="block text-sm font-semibold text-[var(--admin-ink)]">{p.label}</span>
+                    <span className="mt-0.5 block text-xs text-[var(--admin-muted)]">{p.section}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <ResultGroup
             title="Organisers"
@@ -120,6 +141,7 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
             allHref={`/admin/users?q=${encodeURIComponent(query)}`}
           />
         </div>
+        </>
       )}
     </div>
   )

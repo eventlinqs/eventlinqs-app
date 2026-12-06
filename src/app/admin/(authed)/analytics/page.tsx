@@ -38,7 +38,7 @@ export default async function AdminAnalyticsPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Analytics</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Gross merchandise value and platform revenue across the marketplace. GMV counts paid
@@ -62,7 +62,7 @@ export default async function AdminAnalyticsPage() {
             <ul className="mt-5 space-y-3">
               {byMonth.map(p => (
                 <li key={p.month} className="flex items-center gap-3">
-                  <span className="w-12 shrink-0 text-[11px] uppercase tracking-[0.12em] text-[var(--admin-muted)]">{monthLabel(p.month)}</span>
+                  <span className="w-12 shrink-0 text-xs uppercase tracking-[0.12em] text-[var(--admin-muted)]">{monthLabel(p.month)}</span>
                   <span className="relative h-6 flex-1 overflow-hidden rounded bg-[var(--admin-tint)]">
                     <span
                       className="absolute inset-y-0 left-0 rounded bg-[var(--brand-accent)]/70"

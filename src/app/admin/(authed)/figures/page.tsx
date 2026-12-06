@@ -1,0 +1,175 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { requireAdminSession } from '@/lib/admin/auth'
+import { can } from '@/lib/admin/rbac'
+import { recordAuditEvent } from '@/lib/admin/audit'
+import { readFounderDashboard } from '@/lib/admin/founder-dashboard'
+import { readGrowthWeek } from '@/lib/growth/weekly'
+import { byException, rhythm, type DashboardFigure } from '@/lib/admin/founder-dashboard-math'
+import { PageHeader } from '@/components/admin/ui/admin-kit'
+
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
+export const metadata = {
+  title: 'Figures | EventLinqs Admin',
+  robots: { index: false, follow: false },
+}
+
+/**
+ * /admin/figures: EVERY FIGURE ONCE, IN ITS RHYTHM, MOVED WHOLE FROM TODAY (Lawal, 5 December 2026, 20:53, sections 3
+ * and 5: weekly and monthly measurements do not belong on the daily overview). The founder dashboard by exception (the
+ * supreme specification of 30 October 2026, section 28), the six numbers week on week, and daily, weekly and monthly
+ * (section 29), each with its source; a figure that could not be read is named, never shown as 0.
+ */
+const NUMBER = () => new Intl.NumberFormat('en-AU')
+
+export default async function AdminFiguresPage() {
+  const session = await requireAdminSession()
+  if (!can(session, 'admin.dashboard.view')) redirect('/admin')
+  await recordAuditEvent({ action: 'admin.figures.view', session })
+
+  const now = new Date()
+  const [dashboard, growth] = await Promise.all([
+    readFounderDashboard(now),
+    readGrowthWeek(now).then((g) => ({ ok: true as const, g }), (err: unknown) => ({ ok: false as const, why: err instanceof Error ? err.message : String(err) })),
+  ])
+  const exceptions = byException(dashboard)
+  const cadence = rhythm(dashboard)
+  const count = NUMBER()
+
+  return (
+    <div>
+      <PageHeader eyebrow="Analytics" title="Figures" description="Every figure once: by exception first, then the six numbers week on week, then daily, weekly and monthly, each with the rows it is counted from." />
+
+      <section data-section="by-exception" aria-label="By exception">
+        <h2 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">By exception</h2>
+        <p className="mt-0.5 max-w-2xl text-sm text-[var(--admin-muted)]">
+          What failed and what waits first, then what is scheduled, what made measurable value and what the platform has done. Only what is counted and above zero is
+          listed; a figure that could not be read is named at the end, never shown as 0.
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <ExceptionBlock title="Needs attention next" kind="next" figures={exceptions.next ? [exceptions.next] : []} empty="Nothing failed and nothing waits." count={count} />
+          <ExceptionBlock title="Failed" kind="failed" figures={exceptions.failed} empty="Nothing failed." count={count} />
+          <ExceptionBlock title="Needs your approval" kind="approve" figures={exceptions.needsApproval} empty="Nothing waits for your approval." count={count} />
+          <ExceptionBlock title="Scheduled" kind="scheduled" figures={exceptions.scheduled} empty="Nothing is scheduled." count={count} />
+          <ExceptionBlock title="Made measurable value" kind="value" figures={exceptions.value} empty="No counted value in these windows yet." count={count} />
+          <section data-exception="completed" aria-label="Completed by the platform" className="h-full rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
+            <h3 className="font-display text-sm font-bold text-[var(--admin-ink)]">Completed by the platform</h3>
+            {exceptions.completed.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {exceptions.completed.map((line) => (
+                  <li key={line} className="text-sm text-[var(--admin-ink)]">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-[var(--admin-soft)]">Nothing recorded as done this week yet.</p>
+            )}
+          </section>
+        </div>
+        {exceptions.notCounted.length > 0 ? (
+          <p data-exception="not-counted" className="mt-3 text-sm text-amber-800">
+            Not counted: {exceptions.notCounted.map((f) => `${f.label}${f.note ? ` (${f.note})` : ''}`).join('; ')}.
+          </p>
+        ) : null}
+      </section>
+
+      <section data-section="six-numbers" aria-label="The six numbers, week on week" className="mt-8">
+        <h2 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">The six numbers, week on week</h2>
+        <p className="mt-0.5 max-w-2xl text-sm text-[var(--admin-muted)]">
+          Internal only. Each is last week beside the week before, marked real or estimated, with the rows it is counted from. A press out to another seller is never a sale, and
+          contribution is what was kept, never what was sold.
+        </p>
+        {growth.ok ? (
+          <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {growth.g.six.last.map((f, i) => {
+              const before = growth.g.six.before[i]
+              return (
+                <li key={f.key} data-six={f.key} className="flex h-full flex-col rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3 className="font-display text-sm font-bold text-[var(--admin-ink)]">{f.label}</h3>
+                    <span className={`shrink-0 text-xs font-semibold uppercase tracking-[0.12em] ${f.basis === 'real' ? 'text-emerald-800' : 'text-amber-800'}`}>{f.basis}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-[var(--admin-ink)]">
+                    <span className="font-semibold">{f.display ?? (f.value === null ? 'Not counted' : count.format(f.value))}</span>
+                    <span className="text-[var(--admin-soft)]"> last week; </span>
+                    <span>{before ? (before.display ?? (before.value === null ? 'not counted' : count.format(before.value))) : 'not counted'}</span>
+                    <span className="text-[var(--admin-soft)]"> the week before</span>
+                  </p>
+                  <p className="mt-2 text-xs text-[var(--admin-muted)]">Counted from {f.source}.</p>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p data-six="not-read" className="mt-3 text-sm text-amber-800">
+            Not counted: the growth rows could not be read ({growth.why}). No figure is shown as 0.
+          </p>
+        )}
+      </section>
+
+      <section data-section="rhythm" aria-label="Daily, weekly and monthly" className="mt-8">
+        <h2 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[var(--admin-ink)]">Daily, weekly, monthly</h2>
+        <p className="mt-0.5 max-w-2xl text-sm text-[var(--admin-muted)]">
+          Every figure once, in the rhythm it is read: daily for accuracy, responses, failures and what is about to post; weekly for approvals, acquisition, supply and
+          conversion; monthly for retention, contribution, costs and readiness to grow.
+        </p>
+        <RhythmGroup title="Daily" cadence="daily" figures={cadence.daily} open count={count} />
+        <RhythmGroup title="Weekly" cadence="weekly" figures={cadence.weekly} open={false} count={count} />
+        <RhythmGroup title="Monthly" cadence="monthly" figures={cadence.monthly} open={false} count={count} />
+      </section>
+    </div>
+  )
+}
+
+function figureValue(f: DashboardFigure, count: Intl.NumberFormat): string {
+  return f.display ?? (f.value === null ? 'Not counted' : count.format(f.value))
+}
+
+function ExceptionBlock({ title, kind, figures, empty, count }: { title: string; kind: string; figures: readonly DashboardFigure[]; empty: string; count: Intl.NumberFormat }) {
+  return (
+    <section data-exception={kind} aria-label={title} className={`h-full rounded-xl border bg-[var(--admin-paper)] p-4 ${kind === 'next' && figures.length > 0 ? 'border-amber-300' : 'border-[var(--admin-line)]'}`}>
+      <h3 className="font-display text-sm font-bold text-[var(--admin-ink)]">{title}</h3>
+      {figures.length > 0 ? (
+        <ul className="mt-2 divide-y divide-[var(--admin-line)]">
+          {figures.map((f) => (
+            <li key={f.label} data-figure={f.label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+              <span className="text-sm text-[var(--admin-ink)]">{f.label}</span>
+              <span className="font-display text-lg font-semibold text-[var(--admin-ink)]">{figureValue(f, count)}</span>
+              {f.note ? <span className="w-full text-xs text-[var(--admin-soft)]">{f.note}</span> : null}
+              {f.href ? (
+                <Link prefetch={false} href={f.href} className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[var(--brand-accent-strong)] underline-offset-4 hover:underline">
+                  Open
+                </Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-[var(--admin-soft)]">{empty}</p>
+      )}
+    </section>
+  )
+}
+
+function RhythmGroup({ title, cadence, figures, open, count }: { title: string; cadence: string; figures: readonly DashboardFigure[]; open: boolean; count: Intl.NumberFormat }) {
+  return (
+    <details data-cadence={cadence} open={open} className="mt-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
+      <summary className="flex min-h-[44px] cursor-pointer items-center font-display text-base font-bold text-[var(--admin-ink)]">
+        {title}
+        <span className="ml-2 text-sm font-semibold text-[var(--admin-muted)]">{figures.length}</span>
+      </summary>
+      <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {figures.map((f) => (
+          <li key={f.label} data-figure={f.label} className="flex h-full flex-col rounded-lg border border-[var(--admin-line)] p-4">
+            <p className="text-xs text-[var(--admin-muted)]">{f.label}</p>
+            <p className="mt-1 font-display text-2xl font-semibold text-[var(--admin-ink)]">{figureValue(f, count)}</p>
+            {f.note ? <p className="mt-1 text-xs text-[var(--admin-soft)]">{f.note}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}

@@ -65,7 +65,7 @@ export default async function AdminKycPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">KYC review</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Organisers whose payouts are on hold or restricted. Open the organiser to review their Stripe verification and
@@ -106,7 +106,7 @@ export default async function AdminKycPage() {
                   </td>
                   <td className={ADMIN_CELL}>
                     <span className={ADMIN_CELL_LABEL}>Payout</span>
-                    <span className="inline-block rounded bg-amber-400/15 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                    <span className="inline-block rounded bg-amber-400/15 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800">
                       {o.payout_status.replace(/_/g, ' ')}
                     </span>
                   </td>

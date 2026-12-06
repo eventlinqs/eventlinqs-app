@@ -141,7 +141,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
             placeholder="123456"
             className="w-full rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-3 py-2 text-sm tracking-[0.4em] text-[var(--admin-ink)] outline-none transition focus:border-[var(--brand-accent)] focus:ring-2 focus:ring-[var(--brand-accent)]"
           />
-          <p className="mt-2 text-[11px] text-[var(--admin-muted)]">
+          <p className="mt-2 text-xs text-[var(--admin-muted)]">
             Skip on first sign in. You will be asked to enrol next.
           </p>
         </div>
@@ -164,7 +164,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
       <button
         type="button"
         onClick={() => setUseRecovery(v => !v)}
-        className="text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)] transition hover:text-[var(--admin-ink)]"
+        className="text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)] transition hover:text-[var(--admin-ink)]"
       >
         {useRecovery ? 'Use 6-digit code' : 'Use recovery code'}
       </button>

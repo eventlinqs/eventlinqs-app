@@ -236,7 +236,7 @@ function ChecksTable({ results, label }: { results: readonly HealthResult[]; lab
               <td className={`${ADMIN_CELL} max-lg:block max-lg:pr-0 text-ink-600`}>
                 {r.detail}
                 {!r.ok && r.action ? <div className="mt-1 text-xs text-ink-600"><strong>Fix:</strong> {r.action}</div> : null}
-                {r.durationMs != null ? <div className="mt-1 text-[11px] text-ink-400">{r.durationMs}ms</div> : null}
+                {r.durationMs != null ? <div className="mt-1 text-xs text-ink-400">{r.durationMs}ms</div> : null}
               </td>
             </tr>
           ))}

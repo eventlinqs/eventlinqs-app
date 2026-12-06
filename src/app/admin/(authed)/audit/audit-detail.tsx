@@ -27,7 +27,7 @@ export function AuditDetailButton({ row }: { row: AuditLogRow }) {
         // measured 52x26 at every width including 1440, and it is the only
         // control on the audit row: the whole point of the screen is opening
         // one of these.
-        className="inline-flex min-h-11 items-center rounded-md border border-[var(--admin-line)] px-2 py-1 text-[11px] uppercase tracking-[0.18em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
+        className="inline-flex min-h-11 items-center rounded-md border border-[var(--admin-line)] px-2 py-1 text-xs uppercase tracking-[0.18em] text-[var(--admin-soft)] transition hover:bg-[var(--admin-tint-strong)] hover:text-[var(--admin-ink)]"
       >
         View
       </button>
@@ -45,7 +45,7 @@ export function AuditDetailButton({ row }: { row: AuditLogRow }) {
           >
             <header className="mb-4 flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Audit entry</p>
+                <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Audit entry</p>
                 <h2 className="mt-1 font-display text-xl font-bold tracking-tight">#{row.id}</h2>
               </div>
               <button
@@ -67,7 +67,7 @@ export function AuditDetailButton({ row }: { row: AuditLogRow }) {
               <Field k="User agent" v={row.user_agent ?? '-'} />
             </dl>
             <div>
-              <p className="mb-1 text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Metadata</p>
+              <p className="mb-1 text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Metadata</p>
               <pre className="max-h-[40vh] overflow-auto rounded-md border border-[var(--admin-line)] bg-black/40 p-3 font-mono text-xs text-[var(--admin-ink)]">
                 {JSON.stringify(row.metadata ?? {}, null, 2)}
               </pre>
@@ -83,7 +83,7 @@ export function AuditDetailButton({ row }: { row: AuditLogRow }) {
 function Field({ k, v }: { k: string; v: string }) {
   return (
     <>
-      <dt className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{k}</dt>
+      <dt className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{k}</dt>
       <dd className="break-all font-mono text-xs text-[var(--admin-ink)]">{v}</dd>
     </>
   )

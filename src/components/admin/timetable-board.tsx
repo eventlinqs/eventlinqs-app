@@ -26,10 +26,10 @@ function dayWords(iso: string): string {
   return new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso))
 }
 
-export function TimetableBoard({ read }: { read: { rows: TimetableRow[] } | { unread: string } }) {
+export function TimetableBoard({ read, title = "Today's timetable" }: { read: { rows: TimetableRow[] } | { unread: string }; title?: string }) {
   return (
-    <section data-section="timetable" aria-label="Today's timetable" className="mb-8 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 sm:p-6">
-      <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Today&apos;s timetable</h2>
+    <section data-section="timetable" aria-label={title} className="mb-8 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 sm:p-6">
+      <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{title}</h2>
       {'unread' in read ? (
         <p className="mt-3 text-sm text-[var(--admin-ink)]">{read.unread}</p>
       ) : (

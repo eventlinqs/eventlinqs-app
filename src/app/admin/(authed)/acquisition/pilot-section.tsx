@@ -21,7 +21,7 @@ export async function PilotSection() {
   }
   return (
     <section id="pilot" data-social-pilot aria-label="The social pilot" className="mb-8">
-      <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">The social pilot</h2>
+      <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">The social pilot</h2>
       <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
         Instagram and Facebook, to 24 December. Only the organisers qualified here may get a direct message, sent by a person from EventLinqs&apos; account. After
         you send one, paste it exactly as sent and press Record as sent.

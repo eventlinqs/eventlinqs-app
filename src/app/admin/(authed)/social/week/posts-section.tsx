@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { formatPlatformDateTime } from '@/lib/dates/event-time'
 import type { PieceSummary, ThreePosts } from '@/lib/social/three-posts'
-import { planSpotlightAction } from '../social/actions'
+import { planSpotlightAction } from '../actions'
 
 const PRESS =
   'inline-flex min-h-[44px] items-center rounded-full bg-[var(--brand-accent)] px-5 text-sm font-semibold text-[var(--color-navy-950)]'

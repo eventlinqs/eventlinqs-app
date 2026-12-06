@@ -94,7 +94,7 @@ export function OverrideTargetPicker() {
       <input type="hidden" name="targetId" value={selected?.id ?? ''} />
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="ov-scope" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Scope</label>
+        <label htmlFor="ov-scope" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Scope</label>
         <select
           id="ov-scope"
           value={kind}
@@ -107,7 +107,7 @@ export function OverrideTargetPicker() {
       </div>
 
       <div ref={boxRef} className="relative flex flex-col gap-1.5">
-        <label htmlFor="ov-search" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">
+        <label htmlFor="ov-search" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">
           Find {labelForKind}
         </label>
         <input
@@ -134,16 +134,16 @@ export function OverrideTargetPicker() {
                   className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-[var(--admin-tint-strong)]"
                 >
                   <span className="text-sm text-[var(--admin-ink)]">{r.label}</span>
-                  <span className="font-mono text-[11px] text-[var(--admin-muted)]">{r.sub}</span>
+                  <span className="font-mono text-xs text-[var(--admin-muted)]">{r.sub}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
         {selected ? (
-          <p className="text-[11px] text-emerald-800">Selected: {selected.label}</p>
+          <p className="text-xs text-emerald-800">Selected: {selected.label}</p>
         ) : (
-          <p className="text-[11px] text-[var(--admin-muted)]">Pick {article} {labelForKind} from the list.</p>
+          <p className="text-xs text-[var(--admin-muted)]">Pick {article} {labelForKind} from the list.</p>
         )}
       </div>
     </div>

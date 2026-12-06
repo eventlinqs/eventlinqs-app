@@ -46,7 +46,7 @@ export default async function AdminPartnersPage({ searchParams }: { searchParams
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Partners</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">Enquiries from the partner form, and the partners whose pages are public, each labelled Partner.</p>
       </header>

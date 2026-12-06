@@ -48,16 +48,16 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Accounts</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Accounts</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="font-display text-3xl font-bold tracking-tight">{name}</h1>
-          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${ROLE_BADGE[user.role] ?? ROLE_BADGE.attendee}`}>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${ROLE_BADGE[user.role] ?? ROLE_BADGE.attendee}`}>
             {user.role}
           </span>
           {user.suspended ? (
-            <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-red-800">Suspended</span>
+            <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] text-red-800">Suspended</span>
           ) : (
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-emerald-800">Active</span>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] text-emerald-800">Active</span>
           )}
         </div>
         <p className="mt-2 text-sm text-[var(--admin-soft)]">{user.email}</p>

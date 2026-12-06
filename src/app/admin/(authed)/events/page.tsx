@@ -172,7 +172,7 @@ function EventRow({ row }: { row: AdminEventRow }) {
         {/* The name's line sits at the row's top with its organiser, status and date (the PM's 05:37 fix 3): the link keeps
             its 44 px target, its words at the top of it. */}
         <Link prefetch={false} href={`/admin/events/${row.id}`} className="inline-flex min-h-11 items-start font-medium text-[var(--admin-ink)] hover:underline">{row.title}</Link>
-        <div className="text-[11px] text-[var(--admin-muted)]">{row.slug}</div>
+        <div className="text-xs text-[var(--admin-muted)]">{row.slug}</div>
       </td>
       <td className={`${ADMIN_CELL} text-[var(--admin-soft)]`}>
         <span className={ADMIN_CELL_LABEL}>Organiser</span>

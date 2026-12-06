@@ -76,7 +76,7 @@ function Post({ p }: { p: PostRow }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- a staff preview of a rendered card, never a public image */}
       <img src={card} alt={`${FORMAT_NAME[p.format].one} for ${p.eventTitle}`} loading="lazy" className="w-full max-w-[180px] rounded-lg border border-[var(--admin-line)]" />
       <div className="min-w-0">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">
           Instagram {FORMAT_NAME[p.format].one.toLowerCase()}, {formatPlatformDateTime(p.eventStart)}
         </p>
         <h3 className="mt-1 font-display text-base font-semibold text-[var(--admin-ink)]">{p.eventTitle}</h3>
@@ -89,7 +89,7 @@ function Post({ p }: { p: PostRow }) {
           <>
             <form action={writeWordsAction} className="mt-3">
               <input type="hidden" name="post" value={p.id} />
-              <label className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]" htmlFor={`words-${p.id}`}>
+              <label className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]" htmlFor={`words-${p.id}`}>
                 The words{p.draft === null ? '' : `, version ${p.draft.version}${p.draft.writtenBy === 'kit' ? ', the Launch Kit’s' : ', yours'}`}
               </label>
               <textarea id={`words-${p.id}`} name="caption" data-words defaultValue={p.draft?.caption ?? `\n\n${p.link}`} rows={9} className={`mt-1 ${FIELD}`} />
@@ -804,7 +804,7 @@ export default async function AdminSocialPage({ searchParams }: { searchParams: 
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Social posts</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Our own Instagram posts: this week&apos;s campaign, and one feed card and one story for each night, made from the night&apos;s own details,
@@ -868,7 +868,7 @@ export default async function AdminSocialPage({ searchParams }: { searchParams: 
         ) : (
           cities.map((city) => (
             <div key={city} data-city={city} className="mb-6">
-              <h3 className="mb-3 text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">{city}</h3>
+              <h3 className="mb-3 text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">{city}</h3>
               <ul className="space-y-4">
                 {waiting
                   .filter((p) => (p.city ?? 'Elsewhere') === city)

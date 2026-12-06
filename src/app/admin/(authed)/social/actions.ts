@@ -47,8 +47,13 @@ const back = (said: string): never => redirect(`/admin/social?said=${encodeURICo
  * Where an approval returns (order 4, Release 1 item 3): the Command Centre when pressed there, the studio otherwise.
  * Only these two, never an address a form carries.
  */
-type ReturnTo = '/admin/today' | '/admin/social'
-const returnTo = (formData: FormData | undefined): ReturnTo => (formData?.get('from') === 'today' ? '/admin/today' : '/admin/social')
+type ReturnTo = '/admin/today' | '/admin/decisions' | '/admin/social'
+const returnTo = (formData: FormData | undefined): ReturnTo => {
+  const from = formData?.get('from')
+  // Decisions holds the optional Approve beside each post (EL ADMIN, 6 December 2026); only these three, never an
+  // address a form carries.
+  return from === 'today' ? '/admin/today' : from === 'decisions' ? '/admin/decisions' : '/admin/social'
+}
 const backTo = (to: ReturnTo, said: string): never => redirect(`${to}?said=${encodeURIComponent(said)}`)
 
 async function staff(to: ReturnTo = '/admin/social') {
@@ -352,7 +357,7 @@ export async function decideAssetAction(formData: FormData): Promise<void> {
  */
 export async function planSpotlightAction(): Promise<void> {
   const session = await staff()
-  const home = (said: string): never => redirect(`/admin/today?said=${encodeURIComponent(said)}#posts`)
+  const home = (said: string): never => redirect(`/admin/social/week?said=${encodeURIComponent(said)}#posts`)
   const now = new Date()
   const db = createAdminClient()
   const night = pickSpotlight(await readSpotlightNights(db, now), now)

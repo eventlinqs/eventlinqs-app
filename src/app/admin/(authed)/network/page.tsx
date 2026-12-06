@@ -218,7 +218,7 @@ export default async function AdminNetworkPage({
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Demand signal</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           The tipping-point view: where demand is building, how many organisers have joined through an invite, and how the
@@ -372,7 +372,7 @@ export default async function AdminNetworkPage({
 function Metric({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] px-4 py-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--admin-muted)]">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--admin-muted)]">{label}</p>
       <p className={`mt-2 font-display text-2xl font-bold ${accent ? 'text-[var(--brand-accent-strong)]' : 'text-[var(--admin-ink)]'}`}>
         {value}
       </p>

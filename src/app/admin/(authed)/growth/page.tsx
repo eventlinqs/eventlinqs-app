@@ -128,7 +128,7 @@ export default async function AdminGrowthPage() {
       {coverage.ok ? <CoverageDeskSection desk={coverage.value} /> : <DeskNotRead section="coverage-desk" title="The coverage desk" why={coverage.why} />}
 
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Last week</h1>
         <p data-week={g.last.monday} className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Monday {formatPlatformDate(g.last.from)} to Sunday {formatPlatformDate(lastSunday)}, on the platform&apos;s clock, beside the week before. Every

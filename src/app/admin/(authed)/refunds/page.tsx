@@ -82,7 +82,7 @@ export default async function AdminRefundsPage({ searchParams }: { searchParams:
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Refunds</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Every refund that still needs attention across the platform. Open the order to issue or retry a refund.
@@ -112,7 +112,7 @@ export default async function AdminRefundsPage({ searchParams }: { searchParams:
       <form method="GET" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
         {statusFilter !== 'open' ? <input type="hidden" name="status" value={statusFilter} /> : null}
         <label className="block flex-1 min-w-[240px]">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="text"
             name="q"
@@ -186,11 +186,11 @@ export default async function AdminRefundsPage({ searchParams }: { searchParams:
                   </td>
                   <td className={ADMIN_CELL}>
                     <span className={ADMIN_CELL_LABEL}>Status</span>
-                    <span className={`inline-block rounded px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${STATUS_BADGE[r.status] ?? 'bg-[var(--admin-tint-strong)] text-[var(--admin-soft)]'}`}>
+                    <span className={`inline-block rounded px-2 py-1 text-xs font-semibold uppercase tracking-wide ${STATUS_BADGE[r.status] ?? 'bg-[var(--admin-tint-strong)] text-[var(--admin-soft)]'}`}>
                       {r.status}
                     </span>
                     {r.status === 'failed' && r.failureReason ? (
-                      <span className="mt-1 block text-[11px] text-rose-800">{r.failureReason}</span>
+                      <span className="mt-1 block text-xs text-rose-800">{r.failureReason}</span>
                     ) : null}
                   </td>
                   <td className={`${ADMIN_CELL} text-[var(--admin-muted)]`}>

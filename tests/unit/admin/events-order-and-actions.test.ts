@@ -82,11 +82,14 @@ describe("the PM's 07:30 polish (ADMIN 3 at 9.5, for the next train)", () => {
   const today = readFileSync(join(process.cwd(), 'src/app/admin/(authed)/today/page.tsx'), 'utf8')
   const detail = readFileSync(join(process.cwd(), 'src/app/admin/(authed)/events/[id]/page.tsx'), 'utf8')
   it("(a) the Overdue card says what it counts, never 'Command Centre' under the figure", () => {
-    expect(today).toContain("'None overdue'")
-    expect(today).not.toContain('sub="Command Centre"')
+    // The task counts moved with the task list to Plan and tasks (EL ADMIN, 6 December 2026).
+    const plan = readFileSync(join(process.cwd(), 'src/app/admin/(authed)/plan/page.tsx'), 'utf8')
+    expect(plan).toContain("'None overdue'")
+    expect(plan).not.toContain('sub="Command Centre"')
   })
   it('(b) at 320 the four cards stand one a row, two from 375, four at desktop', () => {
-    expect(today).toContain('className="mb-8 grid grid-cols-1 gap-4 min-[375px]:grid-cols-2 lg:grid-cols-4"')
+    expect(today).toContain('data-section="business" className="grid grid-cols-1 gap-3 min-[375px]:grid-cols-2 lg:grid-cols-4"')
+    expect(today).toContain('data-section="engine" className="grid grid-cols-1 gap-3 min-[375px]:grid-cols-2 lg:grid-cols-4"')
   })
   it('(c) the slug is a short grey line that wraps after its hyphens, never a monospace block', () => {
     expect(detail).toContain('<dd data-slug className="text-[12px] leading-5 text-[var(--admin-muted)]">')
