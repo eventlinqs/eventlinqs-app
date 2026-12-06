@@ -42,7 +42,7 @@ export default async function AdminOpportunityPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Opportunity score</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Each event out of 100: relevance, attention, engagement, conversion and business health over the last {WINDOW_DAYS} days, 20 each,

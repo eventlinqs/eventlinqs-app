@@ -86,7 +86,7 @@ export default async function AdminOrganisersPage({ searchParams }: { searchPara
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Trust and safety</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Trust and safety</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Organisers</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Approve new organisers, reject applications, and suspend or reinstate accounts. Every
@@ -105,7 +105,7 @@ export default async function AdminOrganisersPage({ searchParams }: { searchPara
 
       <form method="GET" className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 md:grid-cols-4">
         <label className="block md:col-span-2">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="text"
             name="q"
@@ -115,7 +115,7 @@ export default async function AdminOrganisersPage({ searchParams }: { searchPara
           />
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Status</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Status</span>
           <select
             name="status"
             defaultValue={statusFilter}
@@ -187,21 +187,21 @@ function OrganiserRow({ row, returnTo }: { row: AdminOrganiserRow; returnTo: str
           {row.name}
         </Link>
         {row.isTest ? (
-          <span className="ml-2 inline-block rounded border border-[var(--admin-line)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--admin-muted)]">Test</span>
+          <span className="ml-2 inline-block rounded border border-[var(--admin-line)] px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-[var(--admin-muted)]">Test</span>
         ) : null}
-        <div className="text-[11px] text-[var(--admin-muted)]">{row.slug}</div>
-        {row.email ? <div className="text-[11px] text-[var(--admin-muted)]">{row.email}</div> : null}
+        <div className="text-xs text-[var(--admin-muted)]">{row.slug}</div>
+        {row.email ? <div className="text-xs text-[var(--admin-muted)]">{row.email}</div> : null}
       </td>
       <td className={ADMIN_CELL}>
         <span className={ADMIN_CELL_LABEL}>Status</span>
-        <span className={`inline-block rounded border px-2 py-0.5 text-[11px] uppercase tracking-wider ${STATUS_BADGE[row.status] ?? STATUS_BADGE.deactivated}`}>
+        <span className={`inline-block rounded border px-2 py-0.5 text-xs uppercase tracking-wider ${STATUS_BADGE[row.status] ?? STATUS_BADGE.deactivated}`}>
           {row.status}
         </span>
       </td>
       <td className={`${ADMIN_CELL} text-[var(--admin-soft)]`}>
         <span className={ADMIN_CELL_LABEL}>Payouts</span>
         {row.stripeChargesEnabled ? 'Charges on' : 'Charges off'}
-        <div className="text-[11px] text-[var(--admin-muted)]">{row.payoutStatus}</div>
+        <div className="text-xs text-[var(--admin-muted)]">{row.payoutStatus}</div>
       </td>
       <td className={`${ADMIN_CELL} text-[var(--admin-soft)]`}>
         <span className={ADMIN_CELL_LABEL}>Events</span>
@@ -213,7 +213,7 @@ function OrganiserRow({ row, returnTo }: { row: AdminOrganiserRow; returnTo: str
       </td>
       <td className={ADMIN_CELL_ACTIONS}>
         {actions.length === 0 ? (
-          <span className="text-[11px] text-[var(--admin-muted)]">No actions</span>
+          <span className="text-xs text-[var(--admin-muted)]">No actions</span>
         ) : (
           <div className="flex flex-col gap-2">
             {actions.map((action) => (

@@ -105,7 +105,7 @@ function PieceCard({ p, campaignId, readAtDefault, enterFigure }: { p: PieceRepo
       </p>
       <div className="mt-3 grid grid-cols-1 gap-3 text-sm lg:grid-cols-2">
         <div data-piece-counted>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Counted by EventLinqs</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Counted by EventLinqs</p>
           {p.counted === null ? (
             <p className="mt-1 text-[var(--admin-soft)]">{p.countedWords}</p>
           ) : (
@@ -121,7 +121,7 @@ function PieceCard({ p, campaignId, readAtDefault, enterFigure }: { p: PieceRepo
           ) : null}
         </div>
         <div data-piece-entered>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Entered from the apps</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Entered from the apps</p>
           <ul className="mt-1 space-y-1 text-[var(--admin-ink)]">
             {PLATFORMS.map((platform) => {
               const got = PLATFORM_METRICS.map((m) => ({ m, e: p.entered[platform][m] })).filter((x) => x.e !== null)
@@ -203,7 +203,7 @@ export function SocialReportView({
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Weekly social report</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           What each piece of a weekly campaign did, beside the campaigns before it. What EventLinqs counted and what Instagram and Facebook reported are

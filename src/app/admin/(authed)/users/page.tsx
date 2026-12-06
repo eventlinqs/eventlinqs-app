@@ -78,7 +78,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Accounts</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Accounts</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Users</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Search accounts and change a user&apos;s role between attendee and organiser. Platform
@@ -90,7 +90,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
 
       <form method="GET" className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4 md:grid-cols-4">
         <label className="block md:col-span-2">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="text"
             name="q"
@@ -100,7 +100,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
           />
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Role</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Role</span>
           <select
             name="role"
             defaultValue={roleFilter}
@@ -168,11 +168,11 @@ function UserRow({ row, returnTo }: { row: AdminUserListRow; returnTo: string })
         >
           {row.name ?? '(no name)'}
         </Link>
-        <div className="text-[11px] text-[var(--admin-muted)]">{row.email}</div>
+        <div className="text-xs text-[var(--admin-muted)]">{row.email}</div>
       </td>
       <td className={ADMIN_CELL}>
         <span className={ADMIN_CELL_LABEL}>Role</span>
-        <span className={`inline-block rounded border px-2 py-0.5 text-[11px] uppercase tracking-wider ${ROLE_BADGE[row.role] ?? ROLE_BADGE.attendee}`}>
+        <span className={`inline-block rounded border px-2 py-0.5 text-xs uppercase tracking-wider ${ROLE_BADGE[row.role] ?? ROLE_BADGE.attendee}`}>
           {row.role}
         </span>
       </td>

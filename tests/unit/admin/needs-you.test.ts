@@ -28,19 +28,25 @@ describe('what waits for a person, one source for Today and Automation', () => {
     expect(n.unread).toBe(1)
   })
 
-  it('both pages read it: Automation counts its tasks by it, Today its approvals', () => {
+  it('Automation counts its tasks by it; Today and Decisions count from the one queue', () => {
     const automation = read('src/app/admin/(authed)/automation/page.tsx')
     // Since the PM's 05:37 fix 2 Automation's heading and button read Today's queue, the same total Today shows.
     expect(automation).toContain('readTodayQueue(now)')
     expect(automation).toContain('<Panel title={line.heading}>')
     expect(automation).toContain('Review what needs you ({line.total})')
+    // EL ADMIN, 6 December 2026: Today shows only the genuine owner decisions, counted by the decisions sort over the
+    // same queue Automation reads, and links to Decisions for the rest (Lawal, 5 December 2026, 20:53, section 8).
     const today = read('src/app/admin/(authed)/today/page.tsx')
-    expect(today).toContain('needs: needsYou(a.cards)')
-    expect(today).toContain('value={automation.ok ? count.format(automation.needs.approvals)')
+    expect(today).toContain("timed('queue', readTodayQueue(now))")
+    expect(today).toContain('sortDecisions(await queueP)')
+    expect(read('src/app/admin/(authed)/decisions/page.tsx')).toContain('readTodayQueue(now)')
     // ADMIN 2 (05:2x): the Command Centre strip's 'Tasks waiting for approval 0' stood beside 'Waiting for approval 8'.
-    // The task list copies the posts and plays waiting and lags them, so the strip never repeats the count.
-    expect(today).not.toContain('Tasks waiting for approval')
-    expect(today).not.toContain('centre.waitingApproval')
+    // The task list copies the posts and plays waiting and lags them, so no page repeats the count.
+    for (const p of ['today/page.tsx', 'plan/page.tsx']) {
+      const src = read(`src/app/admin/(authed)/${p}`)
+      expect(src).not.toContain('Tasks waiting for approval')
+      expect(src).not.toContain('centre.waitingApproval')
+    }
   })
 })
 

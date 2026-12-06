@@ -49,7 +49,7 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: S
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Access</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Access</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Admin staff</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Who can sign in to this console and what they can do. Add an admin by the email of an
@@ -83,12 +83,12 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: S
         </p>
         <form action={addAdminAction} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-1.5 lg:col-span-2">
-            <label htmlFor="add-email" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Account email</label>
+            <label htmlFor="add-email" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Account email</label>
             <input id="add-email" name="email" type="email" required placeholder="person@example.com"
               className="rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-2 py-1.5 text-[var(--admin-ink)] focus:border-[var(--admin-line-strong)] focus:outline-none" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="add-role" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Role</label>
+            <label htmlFor="add-role" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Role</label>
             <select id="add-role" name="role" defaultValue="support"
               className="rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-2 py-1.5 text-[var(--admin-ink)] focus:border-[var(--admin-line-strong)] focus:outline-none">
               {creatableRoles.map((r) => (
@@ -97,7 +97,7 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: S
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="add-name" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Display name (optional)</label>
+            <label htmlFor="add-name" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Display name (optional)</label>
             <input id="add-name" name="displayName" type="text" maxLength={120}
               className="rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-2 py-1.5 text-[var(--admin-ink)] focus:border-[var(--admin-line-strong)] focus:outline-none" />
           </div>
@@ -141,9 +141,9 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: S
                 <td className={ADMIN_CELL}>
                   <span className={ADMIN_CELL_LABEL}>Status</span>
                   {s.disabled ? (
-                    <span className="rounded bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800">Disabled</span>
+                    <span className="rounded bg-red-500/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-red-800">Disabled</span>
                   ) : (
-                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-800">Active</span>
+                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-emerald-800">Active</span>
                   )}
                 </td>
                 <td className={`${ADMIN_CELL} text-[var(--admin-soft)]`}>
@@ -192,7 +192,7 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: S
                 <tr key={cap} className={ADMIN_ROW}>
                   <td className={ADMIN_CELL_NAME}>
                     <div className="text-[var(--admin-ink)]">{CAPABILITY_LABELS[cap]}</div>
-                    <div className="font-mono text-[11px] text-[var(--admin-muted)]">{cap}</div>
+                    <div className="font-mono text-xs text-[var(--admin-muted)]">{cap}</div>
                   </td>
                   {ASSIGNABLE_ADMIN_ROLES.map((r: AdminRole) => (
                     <td key={r} className={`${ADMIN_CELL} lg:text-center`}>

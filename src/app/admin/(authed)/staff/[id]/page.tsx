@@ -105,7 +105,7 @@ export default async function AdminStaffDetailPage({
             <form action={setRoleAction} className="flex flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={staff.id} />
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="role" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Assigned role</label>
+                <label htmlFor="role" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Assigned role</label>
                 <select id="role" name="role" defaultValue={staff.role}
                   className="rounded-md border border-[var(--admin-line)] bg-[var(--admin-tint)] px-2 py-1.5 text-[var(--admin-ink)] focus:border-[var(--admin-line-strong)] focus:outline-none">
                   {assignableRoles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
@@ -175,7 +175,7 @@ export default async function AdminStaffDetailPage({
                       <tr key={cap} className={ADMIN_ROW}>
                         <td className={ADMIN_CELL_NAME}>
                           <div className="text-[var(--admin-ink)]">{CAPABILITY_LABELS[cap]}</div>
-                          <div className="font-mono text-[11px] text-[var(--admin-muted)]">{cap}</div>
+                          <div className="font-mono text-xs text-[var(--admin-muted)]">{cap}</div>
                         </td>
                         <td className={`${ADMIN_CELL} text-[var(--admin-soft)]`}>
                           <span className={ADMIN_CELL_LABEL}>Role baseline</span>

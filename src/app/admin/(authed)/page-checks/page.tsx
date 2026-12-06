@@ -39,7 +39,7 @@ export default async function AdminPageChecksPage({ searchParams }: { searchPara
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Organiser Marketing</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Organiser Marketing</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Page checks</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Each organiser page the engine checked before a first letter: the address is on their own site, the page says nothing

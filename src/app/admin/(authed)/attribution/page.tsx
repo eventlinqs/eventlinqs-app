@@ -56,7 +56,7 @@ export default async function AdminAttributionPage({ searchParams }: Props) {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Attribution</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Which campaign produced a sale, on what evidence, and whether it may be charged for.

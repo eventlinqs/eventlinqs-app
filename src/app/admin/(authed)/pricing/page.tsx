@@ -38,7 +38,7 @@ export default async function AdminPricingPage({ searchParams }: { searchParams:
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Money</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Money</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Pricing and fees</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           There is ONE fee. Edit its percent and its fixed amount per ticket, and
@@ -108,7 +108,7 @@ export default async function AdminPricingPage({ searchParams }: { searchParams:
                 <tr key={id} className="border-b border-[var(--admin-line)] align-middle">
                   <td className="px-4 py-3">
                     <div className="font-medium text-[var(--admin-ink)]">{row.scope.label}</div>
-                    <div className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">
+                    <div className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">
                       {row.scope.countryCode} {row.scope.currency}
                     </div>
                   </td>
@@ -256,7 +256,7 @@ export default async function AdminPricingPage({ searchParams }: { searchParams:
         <form action={updateOverridePricingAction} className="grid max-w-3xl grid-cols-1 gap-4 rounded-lg border border-[var(--admin-line)] p-5 sm:grid-cols-2 lg:grid-cols-6">
           <OverrideTargetPicker />
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="ov-currency" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Currency</label>
+            <label htmlFor="ov-currency" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Currency</label>
             <select
               id="ov-currency"
               name="currency"
@@ -269,7 +269,7 @@ export default async function AdminPricingPage({ searchParams }: { searchParams:
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="ov-pct" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Platform fee percent</label>
+            <label htmlFor="ov-pct" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Platform fee percent</label>
             <input
               id="ov-pct"
               name="platform_fee_percentage"
@@ -283,7 +283,7 @@ export default async function AdminPricingPage({ searchParams }: { searchParams:
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="ov-fixed" className="text-[11px] uppercase tracking-wider text-[var(--admin-muted)]">Fixed fee (cents)</label>
+            <label htmlFor="ov-fixed" className="text-xs uppercase tracking-wider text-[var(--admin-muted)]">Fixed fee (cents)</label>
             <input
               id="ov-fixed"
               name="platform_fee_fixed"

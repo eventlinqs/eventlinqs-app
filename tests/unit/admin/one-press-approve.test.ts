@@ -13,7 +13,8 @@ import { readRepoFile } from '../../helpers/read-repo-file'
  */
 
 const read = (p: string) => readRepoFile(p).replace(/\r\n/g, '\n')
-const PAGE = read('src/app/admin/(authed)/today/page.tsx')
+// The queue, and its one-press approvals, moved whole from Today to Decisions (EL ADMIN, 6 December 2026).
+const PAGE = read('src/app/admin/(authed)/decisions/page.tsx')
 const ACTIONS = read('src/app/admin/(authed)/social/actions.ts')
 const TODAY = read('src/lib/admin/today.ts')
 
@@ -58,17 +59,17 @@ describe('the posts waiting for his yes in the queue', () => {
 describe('the presses', () => {
   it('Approve on each piece and Approve all on the section go through the studio\'s own checked actions', () => {
     expect(PAGE).toMatch(/import \{ approvePieceAction, approveWeekAction \} from '\.\.\/social\/actions'/)
-    expect(PAGE).toMatch(/<form action=\{approvePieceAction\}[\s\S]*?name="piece" value=\{item\.approvePiece\}[\s\S]*?name="from" value="today"/)
-    expect(PAGE).toMatch(/section\.key === 'pieces' && section\.items\.length > 1[\s\S]*?<form action=\{approveWeekAction\}[\s\S]*?name="from" value="today"/)
+    expect(PAGE).toMatch(/<form action=\{approvePieceAction\}[\s\S]*?name="piece" value=\{item\.approvePiece\}[\s\S]*?name="from" value="decisions"/)
+    expect(PAGE).toMatch(/group\.cause\.key === 'pieces' && group\.items\.length > 1[\s\S]*?<form action=\{approveWeekAction\}[\s\S]*?name="from" value="decisions"/)
   })
 
   it('each press is at least 44px', () => {
     expect(PAGE).toMatch(/const APPROVE =\n\s+'inline-flex min-h-\[44px\]/)
   })
 
-  it('returns only to the Command Centre or the studio, never an address a form carries', () => {
-    expect(ACTIONS).toMatch(/type ReturnTo = '\/admin\/today' \| '\/admin\/social'/)
-    expect(ACTIONS).toMatch(/formData\?\.get\('from'\) === 'today' \? '\/admin\/today' : '\/admin\/social'/)
+  it('returns only to the page it was pressed on or the studio, never an address a form carries', () => {
+    expect(ACTIONS).toMatch(/type ReturnTo = '\/admin\/today' \| '\/admin\/decisions' \| '\/admin\/social'/)
+    expect(ACTIONS).toMatch(/from === 'today' \? '\/admin\/today' : from === 'decisions' \? '\/admin\/decisions' : '\/admin\/social'/)
     const piece = ACTIONS.slice(ACTIONS.indexOf('export async function approvePieceAction('), ACTIONS.indexOf('export async function approveWeekAction('))
     expect(piece).toMatch(/approvePieceChecked\(/)
     expect(piece).toMatch(/const session = await staff\(to\)/)

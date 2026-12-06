@@ -62,7 +62,7 @@ export default async function AdminPayoutsPage({ searchParams }: { searchParams:
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Payouts</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Organiser funds are held by the platform and disbursed automatically after each event.
@@ -80,7 +80,7 @@ export default async function AdminPayoutsPage({ searchParams }: { searchParams:
 
       <form method="GET" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
         <label className="block flex-1 min-w-[240px]">
-          <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Search</span>
           <input
             type="text"
             name="q"
@@ -135,7 +135,7 @@ export default async function AdminPayoutsPage({ searchParams }: { searchParams:
                   </td>
                   <td className={ADMIN_CELL}>
                     <span className={ADMIN_CELL_LABEL}>Payout status</span>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${PAYOUT_STATUS_BADGE[o.payoutStatus] ?? 'border-[var(--admin-line)] bg-[var(--admin-tint)] text-[var(--admin-soft)]'}`}>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${PAYOUT_STATUS_BADGE[o.payoutStatus] ?? 'border-[var(--admin-line)] bg-[var(--admin-tint)] text-[var(--admin-soft)]'}`}>
                       {o.payoutStatus}
                     </span>
                   </td>

@@ -65,7 +65,7 @@ export default async function AdminOrgPayoutPage({ params }: { params: Promise<{
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance / Payouts</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Finance / Payouts</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">{detail.name}</h1>
         <p className="mt-2 text-sm text-[var(--admin-soft)]">
           Payout status: {detail.payoutStatus} | Connected account: {detail.stripeAccountConnected ? 'yes' : 'no'}
@@ -77,11 +77,11 @@ export default async function AdminOrgPayoutPage({ params }: { params: Promise<{
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Available</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Available</p>
           <p className="mt-2 font-display text-3xl font-bold text-[var(--admin-ink)]">{money(detail.availableCents)}</p>
         </div>
         <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-5">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">On reserve hold</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">On reserve hold</p>
           <p className="mt-2 font-display text-3xl font-bold text-[var(--admin-ink)]">{money(detail.onHoldCents)}</p>
         </div>
       </div>
@@ -139,7 +139,7 @@ export default async function AdminOrgPayoutPage({ params }: { params: Promise<{
                     <span className="ml-2 text-[var(--admin-muted)]">{date(p.createdAt)}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] ${PAYOUT_BADGE[p.status] ?? PAYOUT_BADGE.pending}`}>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs uppercase tracking-[0.16em] ${PAYOUT_BADGE[p.status] ?? PAYOUT_BADGE.pending}`}>
                       {p.status.replace('_', ' ')}
                     </span>
                     {(p.status === 'failed' || p.status === 'canceled') && !p.reversedAt ? (

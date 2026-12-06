@@ -50,7 +50,7 @@ export function OrganiserControls({
       <h3 className="text-sm font-semibold text-[var(--admin-ink)]">Moderation</h3>
       {error ? <p role="alert" className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-800">{error}</p> : null}
       <label className="mt-3 block">
-        <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Reason (optional)</span>
+        <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Reason (optional)</span>
         <textarea
           value={reason}
           onChange={e => setReason(e.target.value)}

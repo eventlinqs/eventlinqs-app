@@ -42,6 +42,9 @@ export async function readTimetable(db: SupabaseClient, now: Date): Promise<{ ro
     .from('ops_phase_runs')
     .select('phase, ride, started_at, ended_at, units, result, failed')
     .gte('started_at', since)
+    // Bounded at its own moment (EL ADMIN, 6 December 2026): the Calendar reads a past day as of that day's end, so a
+    // later day's run is never taken for it. Today's read passes now, where nothing later exists.
+    .lte('started_at', now.toISOString())
     .order('started_at', { ascending: false })
     .limit(5000)
   if (error) return { unread: `the timetable could not be read: ${error.message}` }

@@ -62,7 +62,7 @@ export function PayoutHoldControl({
             </p>
           ) : null}
           <label className="mt-3 block">
-            <span className="mb-1.5 block text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Reason (optional)</span>
+            <span className="mb-1.5 block text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Reason (optional)</span>
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}

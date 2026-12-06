@@ -57,7 +57,7 @@ export default async function AdminUnfulfilledOrdersPage() {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Operations</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Money taken, no ticket</h1>
         <p className="mt-2 max-w-3xl text-sm text-[var(--admin-soft)]">
           Buyers whose card was charged and who hold no ticket. This happens when confirmation is refused

@@ -14,10 +14,10 @@ export function MarketingResultsSection({ results, readAt }: { results: Marketin
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {results.figures.map((f) => (
           <div key={f.key} data-figure={f.key} className="rounded-lg border border-[var(--admin-line)] p-4">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--admin-muted)]">{f.label}</p>
+            <p className="text-xs uppercase tracking-[0.14em] text-[var(--admin-muted)]">{f.label}</p>
             <p className="mt-1 font-display text-2xl font-bold text-[var(--admin-ink)]">{f.value}</p>
             {f.detail ? <p className="mt-1 text-xs text-[var(--admin-soft)]">{f.detail}</p> : null}
-            <p className="mt-2 text-[11px] text-[var(--admin-muted)]">Source: {f.source}</p>
+            <p className="mt-2 text-xs text-[var(--admin-muted)]">Source: {f.source}</p>
           </div>
         ))}
       </div>
@@ -45,7 +45,7 @@ export function MarketingResultsSection({ results, readAt }: { results: Marketin
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-[var(--admin-muted)]">Source: the half recorded on each ACQ-FIRST letter (outreach_touches) and its replies (outreach_replies).</p>
+        <p className="mt-2 text-xs text-[var(--admin-muted)]">Source: the half recorded on each ACQ-FIRST letter (outreach_touches) and its replies (outreach_replies).</p>
       </div>
       <div className="mt-6" data-split="post-clicks">
         <h3 className="font-display text-sm font-semibold text-[var(--admin-ink)]">Link clicks to eventlinqs.com.au, by post</h3>
@@ -61,7 +61,7 @@ export function MarketingResultsSection({ results, readAt }: { results: Marketin
             ))}
           </ul>
         )}
-        <p className="mt-2 text-[11px] text-[var(--admin-muted)]">Source: share_link_events, kind click, test clicks left out, each tied to its post (piece_id).</p>
+        <p className="mt-2 text-xs text-[var(--admin-muted)]">Source: share_link_events, kind click, test clicks left out, each tied to its post (piece_id).</p>
       </div>
     </section>
   )

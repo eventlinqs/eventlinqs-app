@@ -36,7 +36,7 @@ export async function markSentAction(formData: FormData): Promise<void> {
   // Back to the page that pressed Sent: the Command Centre's twenty (/admin/today) or this page; nothing else.
   const fromToday = formData.get('from') === 'today'
   const go = (said: string): never =>
-    redirect(fromToday ? `/admin/today?said=${encodeURIComponent(said)}#twenty` : `/admin/acquisition?said=${encodeURIComponent(said)}#queue`)
+    redirect(fromToday ? `/admin/outreach?said=${encodeURIComponent(said)}#twenty` : `/admin/acquisition?said=${encodeURIComponent(said)}#queue`)
   const session = await requireAdminSession()
   if (!can(session, 'admin.network.manage')) go('Your role cannot record outreach.')
   const limited = await actionRateLimit('admin-outreach-sent', session.userId)
@@ -107,7 +107,7 @@ const NO_WORDING: Record<(typeof REPLY_OUTCOMES)[number], string> = {
 export async function logReplyAction(formData: FormData): Promise<void> {
   const fromToday = formData.get('from') === 'today'
   const go = (said: string): never =>
-    redirect(fromToday ? `/admin/today?said=${encodeURIComponent(said)}#sent-recently` : `/admin/acquisition?said=${encodeURIComponent(said)}#queue`)
+    redirect(fromToday ? `/admin/outreach?said=${encodeURIComponent(said)}#sent-recently` : `/admin/acquisition?said=${encodeURIComponent(said)}#queue`)
   const session = await requireAdminSession()
   if (!can(session, 'admin.network.manage')) go('Your role cannot record outreach.')
   const limited = await actionRateLimit('admin-outreach-sent', session.userId)

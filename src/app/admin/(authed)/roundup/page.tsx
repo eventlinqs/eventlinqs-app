@@ -59,7 +59,7 @@ export default async function AdminRoundupPage({ searchParams }: { searchParams:
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Weekly roundup</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           This week&apos;s listings for each city with subscribers, as the Thursday email carries them, and the WhatsApp edition drafted from
@@ -109,7 +109,7 @@ export default async function AdminRoundupPage({ searchParams }: { searchParams:
                     </li>
                   ))}
                 </ol>
-                <h3 className="mt-6 text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">The WhatsApp edition</h3>
+                <h3 className="mt-6 text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">The WhatsApp edition</h3>
                 <textarea
                   readOnly
                   aria-label={`The WhatsApp edition for ${e.name}`}

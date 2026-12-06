@@ -56,7 +56,7 @@ export function MatchRunForm({ events, selectedEventId, defaultCap, matcherEnabl
       <input type="hidden" name="event_id" value={eventId} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[16rem] flex-1">
-          <label htmlFor="event_nav" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+          <label htmlFor="event_nav" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
             Published event
           </label>
           <select
@@ -78,7 +78,7 @@ export function MatchRunForm({ events, selectedEventId, defaultCap, matcherEnabl
         </div>
 
         <div className="w-40">
-          <label htmlFor="cap" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+          <label htmlFor="cap" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
             Cap
           </label>
           <input

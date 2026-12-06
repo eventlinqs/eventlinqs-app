@@ -202,7 +202,7 @@ export default async function AdminAutomationPage({ searchParams }: { searchPara
               <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {[...c.queue, ...c.results].map((f) => (
                   <div key={f.label} className="rounded-lg bg-[var(--admin-tint)] px-3 py-2">
-                    <dt className="text-[11px] text-[var(--admin-muted)]">{f.label}</dt>
+                    <dt className="text-xs text-[var(--admin-muted)]">{f.label}</dt>
                     <dd className="font-display text-lg font-bold text-[var(--admin-ink)]">{f.value}</dd>
                   </div>
                 ))}

@@ -15,7 +15,7 @@ const SPLIT_WORDS: Record<SplitBy, string> = { city: 'By city', group: 'By organ
 function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div data-figure={label} className="rounded-lg border border-[var(--admin-line)] p-4">
-      <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--admin-muted)]">{label}</p>
+      <p className="text-xs uppercase tracking-[0.14em] text-[var(--admin-muted)]">{label}</p>
       <p className="mt-1 font-display text-2xl font-bold text-[var(--admin-ink)]">{value}</p>
       {note ? <p className="mt-1 text-xs text-[var(--admin-muted)]">{note}</p> : null}
     </div>

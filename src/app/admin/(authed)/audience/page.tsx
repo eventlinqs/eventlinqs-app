@@ -60,7 +60,7 @@ function CountList({ title, counts, label }: { title: string; counts: AudienceCo
         <ul className="mt-5 space-y-3">
           {counts.map(c => (
             <li key={c.key} className="flex items-center gap-3">
-              <span className="w-40 shrink-0 truncate text-[11px] uppercase tracking-[0.12em] text-[var(--admin-muted)]">
+              <span className="w-40 shrink-0 truncate text-xs uppercase tracking-[0.12em] text-[var(--admin-muted)]">
                 {label ? label(c.key) : c.key}
               </span>
               <span className="relative h-6 flex-1 overflow-hidden rounded bg-[var(--admin-tint)]">
@@ -132,7 +132,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Audience</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Buyers who have both a confirmed order and a granted marketing consent. A row cannot
@@ -203,7 +203,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
             ['Granted, no purchase yet', dashboard.consent.grantedWithoutPurchase],
           ].map(([label, value]) => (
             <div key={String(label)} className="rounded-lg border border-[var(--admin-line)] bg-[var(--admin-tint)] p-4">
-              <dt className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">{label}</dt>
+              <dt className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">{label}</dt>
               <dd className="mt-1 font-display text-2xl font-semibold tabular-nums text-[var(--admin-ink)]">{value}</dd>
             </div>
           ))}
@@ -237,7 +237,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
                 className="rounded-lg border border-[var(--admin-line)] bg-[var(--admin-tint)] p-4"
                 data-conversion-cell={label}
               >
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">{label}</dt>
+                <dt className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">{label}</dt>
                 <dd className="mt-1 font-display text-2xl font-semibold tabular-nums text-[var(--admin-ink)]">
                   {formatRate(r.percent)}
                 </dd>
@@ -271,7 +271,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
         )}
 
         <div className="mt-6 rounded-lg border border-[var(--admin-line)] bg-[var(--admin-tint)] p-5">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+          <p className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
             In force now
           </p>
           <p className="mt-1 text-sm text-[var(--admin-ink)]">
@@ -284,7 +284,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
 
           <form action={moveCaptureAskAction} className="mt-5 flex flex-wrap items-end gap-3">
             <div>
-              <label htmlFor="placement" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+              <label htmlFor="placement" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
                 Move it to
               </label>
               <select
@@ -301,7 +301,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
               </select>
             </div>
             <div className="flex-1">
-              <label htmlFor="reason" className="block text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+              <label htmlFor="reason" className="block text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
                 Why
               </label>
               <input
@@ -376,7 +376,7 @@ export default async function AdminAudiencePage({ searchParams }: Props) {
               </p>
             ) : (
               <>
-                <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--admin-muted)]">
+                <p className="text-xs uppercase tracking-[0.16em] text-[var(--admin-muted)]">
                   {history.email}
                 </p>
                 <ul className="mt-4 space-y-3 text-sm text-[var(--admin-ink)]">

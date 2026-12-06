@@ -70,7 +70,7 @@
  *
  * NOTHING HERE INVENTS A TOKEN. Every colour, radius and size below is lifted
  * from the admin tables as they already stand (`bg-[var(--admin-paper)]`,
- * `border-[var(--admin-line)]`, `border-[var(--admin-line)]`, the `text-[11px] uppercase
+ * `border-[var(--admin-line)]`, `border-[var(--admin-line)]`, the `text-xs uppercase
  * tracking-[0.18em] text-[var(--admin-muted)]` of the column headings, which is what
  * ADMIN_CELL_LABEL is: the heading itself, moved inline next to its value).
  */
@@ -111,7 +111,7 @@ export const ADMIN_ROW = `border-t border-[var(--admin-line)] hover:bg-[var(--ad
 
 /** The column headings. They hide below `lg`, where every cell carries its own. */
 export const ADMIN_THEAD =
-  'bg-[var(--admin-tint)] text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)] max-lg:hidden'
+  'bg-[var(--admin-tint)] text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)] max-lg:hidden'
 
 /**
  * THE COLUMN HEADING, MOVED INLINE NEXT TO ITS VALUE, below `lg` only.
@@ -122,7 +122,7 @@ export const ADMIN_THEAD =
  * the value.
  */
 export const ADMIN_CELL_LABEL =
-  'mr-1 text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)] lg:hidden'
+  'mr-1 text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)] lg:hidden'
 
 /** The empty state's cell. A designed answer, so it gets the card treatment too. */
 export const ADMIN_EMPTY_CELL = 'px-4 py-10 text-center text-[var(--admin-muted)] max-lg:block max-lg:px-0'

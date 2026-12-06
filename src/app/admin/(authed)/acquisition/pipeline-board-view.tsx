@@ -54,7 +54,7 @@ export async function PipelineBoardView() {
   return (
     <div>
       <header className="mb-6">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Pipeline board</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           {total} {total === 1 ? 'organiser' : 'organisers'} on Lawal&apos;s stages, each where its own records place it. A card moves when the proof moves it: a reply, a claim, a
@@ -75,7 +75,7 @@ export async function PipelineBoardView() {
               data-stage={c.stage}
               className={`w-full shrink-0 rounded-xl border border-[var(--admin-line)] p-3 sm:w-64 ${c.side ? 'bg-[var(--admin-tint)]' : 'bg-[var(--admin-paper)]'}`}
             >
-              <h2 className="flex items-baseline justify-between gap-2 font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">
+              <h2 className="flex items-baseline justify-between gap-2 font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">
                 <span>{c.words}</span>
                 <span className="text-sm font-semibold normal-case tracking-normal text-[var(--admin-ink)]">{c.cards.length}</span>
               </h2>

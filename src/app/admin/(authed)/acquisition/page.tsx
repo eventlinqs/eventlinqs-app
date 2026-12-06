@@ -93,7 +93,7 @@ export default async function AdminAcquisitionPage({ searchParams }: { searchPar
   return (
     <div>
       <header className="mb-8">
-        <p className="font-display text-[11px] uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
+        <p className="font-display text-xs uppercase tracking-[0.2em] text-[var(--admin-muted)]">Growth</p>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Organiser pipeline</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           Each organiser&apos;s acquisition state, as its own records prove it, and its score out of 100: frequency {WEIGHTS.frequency}, fit {WEIGHTS.fit}, value{' '}
@@ -114,7 +114,7 @@ export default async function AdminAcquisitionPage({ searchParams }: { searchPar
       )}
 
       <section id="queue" data-daily-queue aria-label="Today's queue" className="mb-8">
-        <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">Today&apos;s queue</h2>
+        <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">Today&apos;s queue</h2>
         <p className="mt-2 max-w-2xl text-sm text-[var(--admin-soft)]">
           {FIRST_LETTER_MANUAL_ON
             ? 'Each message you send by hand, channel by channel, never more in a day than the channel allows. Copy it, open where it goes, send it there, then press Sent. Nothing here sends anything.'
@@ -200,7 +200,7 @@ export default async function AdminAcquisitionPage({ searchParams }: { searchPar
 
       <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
-          <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">By state</h2>
+          <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">By state</h2>
           <ul className="mt-3 space-y-1 text-sm text-[var(--admin-soft)]">
             {counts.map((c) => (
               <li key={c.state}>
@@ -210,7 +210,7 @@ export default async function AdminAcquisitionPage({ searchParams }: { searchPar
           </ul>
         </div>
         <div className="rounded-xl border border-[var(--admin-line)] bg-[var(--admin-paper)] p-4">
-          <h2 className="font-display text-[11px] uppercase tracking-[0.18em] text-[var(--admin-muted)]">First cohort</h2>
+          <h2 className="font-display text-xs uppercase tracking-[0.18em] text-[var(--admin-muted)]">First cohort</h2>
           <p className="mt-3 text-sm text-[var(--admin-soft)]">
             <span className="font-semibold text-[var(--admin-ink)]">{cohort.total}</span> of {COHORT_SIZE} picked: {cohort.email.length} by email, {cohort.otherRoutes.length} by
             inbound, partnership or in person.
